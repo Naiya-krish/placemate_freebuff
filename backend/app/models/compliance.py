@@ -213,3 +213,40 @@ class QuestionFlag(Base, TenantMixin, TimestampMixin):
     reason: Mapped[str] = mapped_column(String(120), default="", nullable=False)
     comment: Mapped[str] = mapped_column(Text, default="", nullable=False)
     status: Mapped[str] = mapped_column(String(20), default="open", nullable=False)
+
+
+class SystemSetting(Base):
+    """Configurable thresholds managed from the admin console."""
+
+    __tablename__ = "system_settings"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    college_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("colleges.id", ondelete="CASCADE"), index=True
+    )
+    key: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    value: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class FeedbackReport(Base):
+    """In-app feedback and bug reports (support path, launch L5)."""
+
+    __tablename__ = "feedback_reports"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    college_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("colleges.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    kind: Mapped[str] = mapped_column(String(20), default="feedback", nullable=False)
+    page: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="open", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

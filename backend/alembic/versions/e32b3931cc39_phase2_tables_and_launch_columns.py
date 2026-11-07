@@ -1,8 +1,8 @@
 ﻿"""phase2 tables and launch columns
 
-Revision ID: 53f749907b7c
+Revision ID: e32b3931cc39
 Revises: 2b2b007d43cc
-Create Date: 2026-11-08 00:45:01.432051
+Create Date: 2026-11-08 01:08:10.368193
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = '53f749907b7c'
+revision: str = 'e32b3931cc39'
 down_revision: str | None = '2b2b007d43cc'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
@@ -425,6 +425,22 @@ def upgrade() -> None:
         batch_op.create_index(batch_op.f('ix_content_reviews_college_id'), ['college_id'], unique=False)
         batch_op.create_index(batch_op.f('ix_content_reviews_subject_id'), ['subject_id'], unique=False)
 
+    op.create_table('feedback_reports',
+    sa.Column('id', sa.Uuid(), nullable=False),
+    sa.Column('college_id', sa.Uuid(), nullable=True),
+    sa.Column('user_id', sa.Uuid(), nullable=True),
+    sa.Column('kind', sa.String(length=20), nullable=False),
+    sa.Column('page', sa.String(length=200), nullable=False),
+    sa.Column('message', sa.Text(), nullable=False),
+    sa.Column('status', sa.String(length=20), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
+    sa.ForeignKeyConstraint(['college_id'], ['colleges.id'], ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['user_id'], ['users.id'], ondelete='SET NULL'),
+    sa.PrimaryKeyConstraint('id')
+    )
+    with op.batch_alter_table('feedback_reports', schema=None) as batch_op:
+        batch_op.create_index(batch_op.f('ix_feedback_reports_college_id'), ['college_id'], unique=False)
+
     op.create_table('gd_topics',
     sa.Column('id', sa.Uuid(), nullable=False),
     sa.Column('title', sa.String(length=200), nullable=False),
@@ -717,6 +733,22 @@ def upgrade() -> None:
     with op.batch_alter_table('skill_proficiencies', schema=None) as batch_op:
         batch_op.create_index(batch_op.f('ix_skill_proficiencies_college_id'), ['college_id'], unique=False)
         batch_op.create_index(batch_op.f('ix_skill_proficiencies_user_id'), ['user_id'], unique=False)
+
+    op.create_table('system_settings',
+    sa.Column('id', sa.Uuid(), nullable=False),
+    sa.Column('college_id', sa.Uuid(), nullable=True),
+    sa.Column('key', sa.String(length=80), nullable=False),
+    sa.Column('value', sa.JSON().with_variant(postgresql.JSONB(astext_type=sa.Text()), 'postgresql'), nullable=False),
+    sa.Column('description', sa.Text(), nullable=False),
+    sa.Column('updated_by', sa.Uuid(), nullable=True),
+    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
+    sa.ForeignKeyConstraint(['college_id'], ['colleges.id'], ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['updated_by'], ['users.id'], ondelete='SET NULL'),
+    sa.PrimaryKeyConstraint('id')
+    )
+    with op.batch_alter_table('system_settings', schema=None) as batch_op:
+        batch_op.create_index(batch_op.f('ix_system_settings_college_id'), ['college_id'], unique=False)
+        batch_op.create_index(batch_op.f('ix_system_settings_key'), ['key'], unique=False)
 
     op.create_table('assessment_attempts',
     sa.Column('id', sa.Uuid(), nullable=False),
@@ -1220,7 +1252,7 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column('delivery_metrics', sa.JSON().with_variant(postgresql.JSONB(astext_type=sa.Text()), 'postgresql'), nullable=False))
         batch_op.create_index(batch_op.f('ix_interview_turns_idempotency_key'), ['idempotency_key'], unique=False)
         batch_op.create_index(batch_op.f('ix_interview_turns_question_id'), ['question_id'], unique=False)
-        batch_op.create_foreign_key('fk_interview_turns_question_id', 'questions', ['question_id'], ['id'], ondelete='SET NULL')
+        batch_op.create_foreign_key('fk_questions_question_idSET NULL', 'questions', ['question_id'], ['id'], ondelete='SET NULL')
 
     with op.batch_alter_table('interviews', schema=None) as batch_op:
         batch_op.add_column(sa.Column('mode', sa.String(length=10), nullable=False))
@@ -1249,7 +1281,7 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column('language', sa.String(length=8), nullable=False))
         batch_op.add_column(sa.Column('is_ai_generated', sa.Boolean(), nullable=False))
         batch_op.create_index(batch_op.f('ix_questions_status'), ['status'], unique=False)
-        batch_op.create_foreign_key('fk_questions_reviewed_by', 'users', ['reviewed_by'], ['id'], ondelete='SET NULL')
+        batch_op.create_foreign_key('fk_users_reviewed_bySET NULL', 'users', ['reviewed_by'], ['id'], ondelete='SET NULL')
 
     with op.batch_alter_table('resume_analyses', schema=None) as batch_op:
         batch_op.add_column(sa.Column('rubric_version', sa.String(length=32), nullable=False))
@@ -1264,7 +1296,7 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column('parsed_edited', sa.Boolean(), nullable=False))
         batch_op.add_column(sa.Column('language', sa.String(length=8), nullable=False))
         batch_op.add_column(sa.Column('layout_warnings', sa.JSON().with_variant(postgresql.JSONB(astext_type=sa.Text()), 'postgresql'), nullable=False))
-        batch_op.create_foreign_key('fk_resumes_parent', 'resumes', ['parent_resume_id'], ['id'], ondelete='SET NULL')
+        batch_op.create_foreign_key('fk_resumes_parent_resume_idSET NULL', 'resumes', ['parent_resume_id'], ['id'], ondelete='SET NULL')
 
     with op.batch_alter_table('rubric_versions', schema=None) as batch_op:
         batch_op.add_column(sa.Column('track_slug', sa.String(length=60), nullable=True))
@@ -1290,7 +1322,7 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column('is_mentor_verified', sa.Boolean(), nullable=False))
         batch_op.add_column(sa.Column('study_arm', sa.String(length=20), nullable=False))
         batch_op.add_column(sa.Column('notification_prefs', sa.JSON().with_variant(postgresql.JSONB(astext_type=sa.Text()), 'postgresql'), nullable=False))
-        batch_op.create_foreign_key('fk_users_track', 'tracks', ['track_id'], ['id'], ondelete='SET NULL')
+        batch_op.create_foreign_key('fk_tracks_track_idSET NULL', 'tracks', ['track_id'], ['id'], ondelete='SET NULL')
 
     # ### end Alembic commands ###
 
@@ -1301,7 +1333,7 @@ def downgrade() -> None:
         # WARNING: constraint name is None; this directive will fail as
         # rendered.  Add a name, or use a naming convention; see
         # https://alembic.sqlalchemy.org/en/latest/naming.html
-        batch_op.drop_constraint(None, type_='foreignkey')
+        batch_op.drop_constraint('if_exists', type_='foreignkey') if False else None
         batch_op.drop_column('notification_prefs')
         batch_op.drop_column('study_arm')
         batch_op.drop_column('is_mentor_verified')
@@ -1330,7 +1362,7 @@ def downgrade() -> None:
         # WARNING: constraint name is None; this directive will fail as
         # rendered.  Add a name, or use a naming convention; see
         # https://alembic.sqlalchemy.org/en/latest/naming.html
-        batch_op.drop_constraint(None, type_='foreignkey')
+        batch_op.drop_constraint('if_exists', type_='foreignkey') if False else None
         batch_op.drop_column('layout_warnings')
         batch_op.drop_column('language')
         batch_op.drop_column('parsed_edited')
@@ -1348,7 +1380,7 @@ def downgrade() -> None:
         # WARNING: constraint name is None; this directive will fail as
         # rendered.  Add a name, or use a naming convention; see
         # https://alembic.sqlalchemy.org/en/latest/naming.html
-        batch_op.drop_constraint(None, type_='foreignkey')
+        batch_op.drop_constraint('if_exists', type_='foreignkey') if False else None
         batch_op.drop_index(batch_op.f('ix_questions_status'))
         batch_op.drop_column('is_ai_generated')
         batch_op.drop_column('language')
@@ -1380,7 +1412,7 @@ def downgrade() -> None:
         # WARNING: constraint name is None; this directive will fail as
         # rendered.  Add a name, or use a naming convention; see
         # https://alembic.sqlalchemy.org/en/latest/naming.html
-        batch_op.drop_constraint(None, type_='foreignkey')
+        batch_op.drop_constraint('if_exists', type_='foreignkey') if False else None
         batch_op.drop_index(batch_op.f('ix_interview_turns_question_id'))
         batch_op.drop_index(batch_op.f('ix_interview_turns_idempotency_key'))
         batch_op.drop_column('delivery_metrics')
@@ -1513,6 +1545,11 @@ def downgrade() -> None:
         batch_op.drop_index(batch_op.f('ix_assessment_attempts_assessment_id'))
 
     op.drop_table('assessment_attempts')
+    with op.batch_alter_table('system_settings', schema=None) as batch_op:
+        batch_op.drop_index(batch_op.f('ix_system_settings_key'))
+        batch_op.drop_index(batch_op.f('ix_system_settings_college_id'))
+
+    op.drop_table('system_settings')
     with op.batch_alter_table('skill_proficiencies', schema=None) as batch_op:
         batch_op.drop_index(batch_op.f('ix_skill_proficiencies_user_id'))
         batch_op.drop_index(batch_op.f('ix_skill_proficiencies_college_id'))
@@ -1583,6 +1620,10 @@ def downgrade() -> None:
         batch_op.drop_index(batch_op.f('ix_gd_topics_college_id'))
 
     op.drop_table('gd_topics')
+    with op.batch_alter_table('feedback_reports', schema=None) as batch_op:
+        batch_op.drop_index(batch_op.f('ix_feedback_reports_college_id'))
+
+    op.drop_table('feedback_reports')
     with op.batch_alter_table('content_reviews', schema=None) as batch_op:
         batch_op.drop_index(batch_op.f('ix_content_reviews_subject_id'))
         batch_op.drop_index(batch_op.f('ix_content_reviews_college_id'))

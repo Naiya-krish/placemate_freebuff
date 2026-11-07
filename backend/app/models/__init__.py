@@ -21,6 +21,7 @@ from app.models.compliance import (
     ConsentRecord,
     ContentReview,
     DisputeRequest,
+    FeedbackReport,
     HumanReviewItem,
     LegalDocument,
     MentorCalibrationAssignment,
@@ -29,6 +30,7 @@ from app.models.compliance import (
     QuestionFlag,
     ReadinessSnapshot,
     RubricAnchor,
+    SystemSetting,
 )
 from app.models.human import (
     BlockedPair,
@@ -89,6 +91,7 @@ __all__ = [
     "ConsentRecord",
     "ContentReview",
     "DisputeRequest",
+    "FeedbackReport",
     "GDSession",
     "GDTopic",
     "HumanReviewItem",
@@ -130,6 +133,7 @@ __all__ = [
     "SkillAssessmentLink",
     "SkillPrerequisite",
     "SkillProficiency",
+    "SystemSetting",
     "TestCase",
     "Track",
     "TrackQuestionSet",
