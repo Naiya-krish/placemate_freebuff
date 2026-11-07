@@ -17,6 +17,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
+# Windows consoles default to cp1252, which cannot print the arrows below.
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except (AttributeError, ValueError):  # pragma: no cover - older interpreters
+    pass
+
 from app.core.security import hash_password  # noqa: E402
 from app.db.session import SessionLocal  # noqa: E402
 from app.models.enums import InterviewStatus, Round, Role, Speaker  # noqa: E402
@@ -25,11 +32,15 @@ from app.models.resume import Resume, ResumeAnalysis  # noqa: E402
 from app.models.rubric import RubricVersion  # noqa: E402
 from app.models.usage import UsageEvent  # noqa: E402
 from app.models.user import College, User  # noqa: E402
+from app.services.content import SEED_ANCHORS  # noqa: E402
+from app.models.compliance import RubricAnchor  # noqa: E402
 from app.services.defaults import (  # noqa: E402
     DEFAULT_CRITERIA,
+    DEFAULT_RUBRIC_LABEL,
     DEFAULT_RUBRIC_VERSION,
     rubric_weights,
 )
+from app.services.seeding import seed_phase2_content  # noqa: E402
 
 DEMO_PASSWORD = "Demo@1234"
 COLLEGE_CODE = "NOVA"
@@ -73,11 +84,18 @@ SKILLS_BY_BRANCH = {
 }
 
 CRITERIA_LABELS = {
-    "clarity": "Clarity",
-    "technical_depth": "Technical depth",
+    "technical_correctness": "Technical correctness",
+    "project_understanding": "Project understanding",
     "problem_solving": "Problem solving",
     "communication": "Communication",
-    "role_fit": "Role fit",
+    "role_fit": "Role fit and professionalism",
+}
+CRITERIA_IMPROVEMENTS = {
+    "technical_correctness": "Name the exact mechanism and complexity, then the failure mode.",
+    "project_understanding": "Explain the data model, the constraint and the measured outcome.",
+    "problem_solving": "Show how you validated the fix after shipping.",
+    "communication": "Close with what you learned.",
+    "role_fit": "Connect the example to the target role explicitly.",
 }
 
 
@@ -173,13 +191,8 @@ def _criteria_for(weights: dict[str, float], base: float) -> list[dict]:
             "weight": weights[key],
             "score": max(2, min(9, round(base))),
             "note": "Cited a concrete project decision and its outcome; the trade-off was explained.",
-            "improvement": {
-                "clarity": "Lead with the outcome in the first sentence.",
-                "technical_depth": "Name the constraint and the alternative you rejected.",
-                "problem_solving": "Show how you validated the fix after shipping.",
-                "communication": "Close with what you learned.",
-                "role_fit": "Connect the example to the target role explicitly.",
-            }[key],
+            "improvement": CRITERIA_IMPROVEMENTS.get(key, "Add one concrete, verifiable detail."),
+            "evidence": "",
         }
         for key in weights
     ]
@@ -208,13 +221,26 @@ def seed() -> None:
         rubric = RubricVersion(
             college_id=college.id,
             version=DEFAULT_RUBRIC_VERSION,
-            label="PlaceMate standard rubric v1",
+            label=DEFAULT_RUBRIC_LABEL,
             criteria=DEFAULT_CRITERIA,
             is_active=True,
         )
         db.add(rubric)
         db.flush()
         weights = rubric_weights(DEFAULT_CRITERIA)
+        # Rubric anchors (L1) so the judge is calibrated against examples.
+        for criterion_key, anchors in SEED_ANCHORS.items():
+            for anchor in anchors:
+                db.add(
+                    RubricAnchor(
+                        college_id=college.id,
+                        rubric_version=DEFAULT_RUBRIC_VERSION,
+                        criterion_key=criterion_key,
+                        level=anchor["level"],
+                        example=anchor["example"],
+                        rationale=anchor["rationale"],
+                    )
+                )
 
         def add_user(
             email: str,
@@ -373,9 +399,11 @@ def seed() -> None:
                     followups_asked=1,
                     hint_count=1 if index % 3 == 0 else 0,
                     rubric_version=DEFAULT_RUBRIC_VERSION,
-                    prompt_version="v1",
+                    prompt_version="v2",
                     model="mock",
                     overall_score=overall,
+                    scoring_status="scored",
+                    language="en",
                     rubric_scores=criteria,
                     feedback={
                         "summary": "Comfortable explaining project decisions; the next step is sharper metrics.",
@@ -390,7 +418,9 @@ def seed() -> None:
                         "samples_used": 3,
                         "spread": 0.0,
                         "needs_review": False,
-                        "rubric_label": "PlaceMate standard rubric v1",
+                        "rubric_label": DEFAULT_RUBRIC_LABEL,
+                        "evidence_check": {"checked": 5, "matched": 5, "dropped": 0, "ratio": 1.0, "low_confidence": []},
+                        "low_confidence": [],
                     },
                     variance_flag=False,
                     needs_review=False,
@@ -475,9 +505,10 @@ def seed() -> None:
                         variance_flag=False,
                         needs_review=False,
                         rubric_version=DEFAULT_RUBRIC_VERSION,
-                        prompt_version="v1",
+                        prompt_version="v2",
                         model="mock",
                         created_at=completed,
+                        scoring_status="scored",
                     )
                 )
                 db.add(
@@ -496,8 +527,11 @@ def seed() -> None:
                 usage_total += 0.0009
 
         db.commit()
+        phase2 = seed_phase2_content(db, college, students, staff=[admin])
+        db.commit()
         print(f"seeded {COLLEGE_NAME} ({COLLEGE_CODE})")
         print(f"  students: {len(students)}  demo AI usage: ${usage_total:.4f}")
+        print(f"  phase 2 seed: {json.dumps(phase2)}")
         print("  accounts (password for all: Demo@1234):")
         print("    student@placemate.dev  → student dashboard")
         print("    officer@placemate.dev  → aggregate analytics + PDF")
