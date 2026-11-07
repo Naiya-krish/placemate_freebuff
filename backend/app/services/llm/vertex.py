@@ -1,4 +1,10 @@
-"""Vertex AI Gemini provider over the REST API (no heavy SDK dependency)."""
+"""Vertex AI Gemini provider over the REST API.
+
+Auth uses Application Default Credentials (ADC). Locally that is
+``gcloud auth application-default login``; in production it is the Cloud Run
+service identity (workload identity). A ``GOOGLE_APPLICATION_CREDENTIALS`` key
+file works but is discouraged and forbidden by the production guard.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +15,7 @@ import httpx
 
 from app.core.config import settings
 from app.services.llm.base import LLMMessage, LLMProviderError, LLMResult
+from app.services.llm.resilience import call_with_resilience
 
 
 class VertexProvider:
@@ -29,25 +36,21 @@ class VertexProvider:
                     "google-auth is required for Vertex AI. Install google-auth or use LLM_PROVIDER=mock."
                 ) from exc
             scopes = ["https://www.googleapis.com/auth/cloud-platform"]
-            self._credentials, detected_project = google.auth.default(scopes=scopes)
-            if not self.project:
-                self.project = detected_project
-            self._credentials.refresh(GoogleRequest())
+            try:
+                self._credentials, detected_project = google.auth.default(scopes=scopes)
+                if not self.project:
+                    self.project = detected_project
+                self._credentials.refresh(GoogleRequest())
+            except Exception as exc:  # pragma: no cover - requires Google credentials
+                raise LLMProviderError(
+                    "Vertex AI credentials are unavailable. Run `gcloud auth application-default login` "
+                    "locally, or use LLM_PROVIDER=gemini with GEMINI_API_KEY."
+                ) from exc
         return str(self._credentials.token)
 
-    def generate(
-        self,
-        messages: list[LLMMessage],
-        *,
-        model: str,
-        temperature: float,
-        max_tokens: int,
-        task: str = "",
-        variables: dict[str, Any] | None = None,
-    ) -> LLMResult:
-        if not self.project:
-            raise LLMProviderError("GOOGLE_CLOUD_PROJECT is required for Vertex AI")
-        started = time.perf_counter()
+    def _build_body(
+        self, messages: list[LLMMessage], temperature: float, max_tokens: int
+    ) -> dict[str, Any]:
         system_parts = [m.content for m in messages if m.role == "system"]
         contents = [
             {"role": "user", "parts": [{"text": m.content}]} for m in messages if m.role != "system"
@@ -62,6 +65,11 @@ class VertexProvider:
         }
         if system_parts:
             body["systemInstruction"] = {"parts": [{"text": "\n\n".join(system_parts)}]}
+        return body
+
+    def _post(self, model: str, body: dict[str, Any]) -> dict[str, Any]:
+        if not self.project:
+            raise LLMProviderError("GOOGLE_CLOUD_PROJECT is required for Vertex AI")
         url = (
             f"https://{self.location}-aiplatform.googleapis.com/v1/projects/{self.project}"
             f"/locations/{self.location}/publishers/google/models/{model}:generateContent"
@@ -71,17 +79,42 @@ class VertexProvider:
                 url,
                 json=body,
                 headers={"Authorization": f"Bearer {self._access_token()}"},
-                timeout=90,
+                timeout=settings.llm_timeout_seconds,
             )
-            response.raise_for_status()
-            data = response.json()
         except httpx.HTTPError as exc:
-            raise LLMProviderError(f"Vertex AI request failed: {exc}") from exc
+            raise LLMProviderError(f"Vertex AI request failed: {type(exc).__name__}") from exc
+        if response.status_code >= 400:
+            error = LLMProviderError(f"Vertex AI HTTP {response.status_code}")
+            error.status_code = response.status_code  # type: ignore[attr-defined]
+            try:
+                error.retry_after = float(response.headers.get("retry-after", "0")) or None  # type: ignore[attr-defined]
+            except ValueError:
+                pass
+            raise error
+        return response.json()
 
+    def generate(
+        self,
+        messages: list[LLMMessage],
+        *,
+        model: str,
+        temperature: float,
+        max_tokens: int,
+        task: str = "",
+        variables: dict[str, Any] | None = None,
+    ) -> LLMResult:
+        started = time.perf_counter()
+        body = self._build_body(messages, temperature, max_tokens)
+        data = call_with_resilience(lambda: self._post(model, body), provider=self.name)
         try:
             text = data["candidates"][0]["content"]["parts"][0]["text"]
         except (KeyError, IndexError) as exc:
-            raise LLMProviderError("Vertex AI returned no candidate text") from exc
+            finish = ""
+            try:
+                finish = data["candidates"][0].get("finishReason", "")
+            except (KeyError, IndexError):
+                pass
+            raise LLMProviderError(f"Vertex AI returned no candidate text ({finish or 'unknown'})") from exc
         usage = data.get("usageMetadata", {})
         return LLMResult(
             text=text,

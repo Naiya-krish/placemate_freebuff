@@ -48,7 +48,10 @@ def database() -> None:
     Path("./storage/test-uploads").mkdir(parents=True, exist_ok=True)
     yield
     Base.metadata.drop_all(engine)
-    Path("./test_placemate.db").unlink(missing_ok=True)
+    # Windows keeps the DB file locked until every pooled connection is closed.
+    engine.dispose()
+    for suffix in ("", "-wal", "-shm"):
+        Path(f"./test_placemate.db{suffix}").unlink(missing_ok=True)
 
 
 @pytest.fixture(scope="session")

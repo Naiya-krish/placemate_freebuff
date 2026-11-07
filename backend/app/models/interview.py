@@ -51,6 +51,27 @@ class Interview(Base):
     )
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+    # --- Phase 2 / launch additions (additive, defaulted) ---
+    mode: Mapped[str] = mapped_column(String(10), default="text", nullable=False)
+    language: Mapped[str] = mapped_column(String(8), default="en", nullable=False)
+    track_slug: Mapped[str | None] = mapped_column(String(60))
+    scoring_status: Mapped[str] = mapped_column(String(24), default="pending", nullable=False)
+    integrity_level: Mapped[str] = mapped_column(String(20), default="clean", nullable=False)
+    integrity_flags: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONType, default=list, nullable=False
+    )
+    round_plan: Mapped[list[str]] = mapped_column(
+        JSONType, default=lambda: ["project", "technical", "hr"], nullable=False
+    )
+    tokens_used: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    current_question_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    phase: Mapped[str] = mapped_column(String(20), default="practice", nullable=False)
+    question_set: Mapped[str] = mapped_column(String(4), default="", nullable=False)
+    proctored: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    disputed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    second_judge_score: Mapped[float | None] = mapped_column(Float)
+
 
 class InterviewTurn(Base):
     __tablename__ = "interview_turns"
@@ -70,6 +91,19 @@ class InterviewTurn(Base):
     hint_used: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    # --- additions ---
+    question_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("questions.id", ondelete="SET NULL"), index=True
+    )
+    idle_seconds: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    answer_seconds: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    idempotency_key: Mapped[str | None] = mapped_column(String(64), index=True)
+    source: Mapped[str] = mapped_column(String(20), default="text", nullable=False)
+    edited: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    delivery_metrics: Mapped[dict[str, Any]] = mapped_column(
+        JSONType, default=dict, nullable=False
     )
 
 
@@ -95,3 +129,15 @@ class InterviewScore(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+    # --- additions ---
+    evidence_check: Mapped[dict[str, Any]] = mapped_column(
+        JSONType, default=dict, nullable=False
+    )
+    low_confidence_criteria: Mapped[list[str]] = mapped_column(
+        JSONType, default=list, nullable=False
+    )
+    second_judge: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
+    scoring_status: Mapped[str] = mapped_column(String(24), default="scored", nullable=False)
+    error: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    feedback_prompt_version: Mapped[str] = mapped_column(String(32), default="", nullable=False)

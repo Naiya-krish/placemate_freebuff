@@ -76,7 +76,7 @@ def test_accepts_pdf_parses_and_analyses(client: TestClient, db) -> None:
     )
     assert 0 <= analysis["score"] <= 100
     assert set(analysis["subscores"]) == {"clarity", "impact", "relevance", "structure", "keywords"}
-    assert analysis["prompt_version"] == "v1"
+    assert analysis["prompt_version"] == "v2"
     assert analysis["model"] == "mock"
     assert isinstance(analysis["missing_evidence"], list)
 

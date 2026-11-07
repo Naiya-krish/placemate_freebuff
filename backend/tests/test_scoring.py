@@ -60,14 +60,17 @@ class SequenceProvider:
         )
 
 
+RUBRIC_KEYS = [
+    ("technical_correctness", 0.30),
+    ("project_understanding", 0.25),
+    ("problem_solving", 0.20),
+    ("communication", 0.15),
+    ("role_fit", 0.10),
+]
+EVIDENCE = "I designed the FastAPI service"
+
+
 def _valid_score_payload(score: int = 7) -> dict:
-    criteria = [
-        ("clarity", 0.18),
-        ("technical_depth", 0.24),
-        ("problem_solving", 0.22),
-        ("communication", 0.16),
-        ("role_fit", 0.20),
-    ]
     return {
         "criteria": [
             {
@@ -75,8 +78,9 @@ def _valid_score_payload(score: int = 7) -> dict:
                 "score": score,
                 "note": "Cited a concrete project trade-off and an outcome.",
                 "improvement": "Add the measured result and the alternative you rejected.",
+                "evidence": EVIDENCE,
             }
-            for key, _weight in criteria
+            for key, _weight in RUBRIC_KEYS
         ],
         "strengths": ["Concrete project ownership"],
         "improvements": ["Quantify outcomes"],
@@ -163,7 +167,7 @@ def test_schema_rejects_invalid_and_duplicate_criteria() -> None:
         RubricScoreAI.model_validate(payload)
 
     duplicate = _valid_score_payload()
-    duplicate["criteria"][1]["key"] = "clarity"
+    duplicate["criteria"][1]["key"] = duplicate["criteria"][0]["key"]
     with pytest.raises(ValidationError):
         RubricScoreAI.model_validate(duplicate)
 
@@ -176,9 +180,12 @@ def test_invalid_output_is_retried_then_accepted(client: TestClient, db) -> None
         "scoring",
         {
             "role": "swe",
+            "language": "en",
             "rubric_block": "- clarity",
+            "anchors_block": "- anchor",
             "resume_block": "resume",
             "transcript_block": "transcript",
+            "reference_points": "- point",
         },
         RubricScoreAI,
         retries=1,
@@ -196,9 +203,12 @@ def test_exhausted_retries_raise(client: TestClient, db) -> None:
             "scoring",
             {
                 "role": "swe",
+                "language": "en",
                 "rubric_block": "- clarity",
+                "anchors_block": "- anchor",
                 "resume_block": "resume",
                 "transcript_block": "transcript",
+                "reference_points": "- point",
             },
             RubricScoreAI,
             retries=1,
@@ -213,10 +223,11 @@ def test_median_of_three_samples_and_version_stamps(client: TestClient, db) -> N
     assert len(score.samples) == 3
     assert result["overall"] == score.overall
     assert score.rubric_version == DEFAULT_RUBRIC_VERSION
-    assert score.prompt_version == "v1"
+    assert score.prompt_version == "v2"
     assert score.model == "mock"
     assert all(0 <= item["score"] <= 10 for item in score.medians)
     assert result["variance_flag"] is False
+    assert result["feedback"]["evidence_check"]["dropped"] == 0
 
 
 def test_high_variance_flags_human_review(client: TestClient, db) -> None:
@@ -268,6 +279,7 @@ def test_budget_is_enforced_before_llm_call(client: TestClient, db) -> None:
                 "job_description_block": "jd",
                 "resume_text": "resume",
                 "job_description": "jd",
+                "language": "en",
             },
         )
     assert exc.value.status_code == 402

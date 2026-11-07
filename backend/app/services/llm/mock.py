@@ -411,6 +411,23 @@ def _mock_followup(variables: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _evidence_quote(answer: str, topic_keys: set[str]) -> str:
+    """Pick a real span of the answer so the verbatim-evidence check passes.
+
+    The mock is deterministic and never invents quotes: it returns sentences
+    that actually occur in the candidate's answer, preferring ones that mention
+    a metric or a trade-off.
+    """
+    sentences = _sentences(answer) or [answer]
+    preferred = [
+        s
+        for s in sentences
+        if re.search(r"\d", s) or re.search(r"(?i)\b(trade-?off|because|chose|test)\b", s)
+    ]
+    pick = (preferred or sentences)[0]
+    return pick[:240]
+
+
 def _mock_score(variables: dict[str, Any]) -> dict[str, Any]:
     answers = [str(a) for a in variables.get("answers", [])]
     transcript = str(variables.get("transcript", ""))
@@ -423,6 +440,7 @@ def _mock_score(variables: dict[str, Any]) -> dict[str, Any]:
     has_testing = bool(re.search(r"(?i)\b(test|monitor|debug|log|review)\b", transcript))
     has_team = bool(re.search(r"(?i)\b(team|stakeholder|mentor|collaborat)\b", transcript))
     criteria = variables.get("rubric", []) or []
+    last_answer = answers[-1] if answers else (transcript or "No answer was recorded.")
 
     def base() -> int:
         if not answers:
@@ -459,12 +477,20 @@ def _mock_score(variables: dict[str, Any]) -> dict[str, Any]:
         improvement = {
             "clarity": "Use a 3-part structure: context, your action, measurable result.",
             "technical_depth": "Name the exact technology, constraint and trade-off you chose.",
+            "technical_correctness": "State the exact mechanism and complexity, then the failure mode.",
+            "project_understanding": "Explain the data model, the constraint and the measured outcome.",
             "problem_solving": "Explain how you validated the fix, not only what you built.",
             "communication": "Close each answer with the outcome and what you learned.",
             "role_fit": "Tie each example back to the responsibilities in the job description.",
         }.get(key, "Add one concrete, verifiable detail to each answer.")
         payload_criteria.append(
-            {"key": key, "score": score, "note": note, "improvement": improvement}
+            {
+                "key": key,
+                "score": score,
+                "note": note,
+                "improvement": improvement,
+                "evidence": _evidence_quote(last_answer, {key}),
+            }
         )
     if not payload_criteria:
         payload_criteria = [
@@ -494,6 +520,112 @@ def _mock_score(variables: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _mock_feedback(variables: dict[str, Any]) -> dict[str, Any]:
+    scores = str(variables.get("scores_block", ""))
+    transcript = str(variables.get("transcript", ""))
+    sentences = _sentences(transcript)
+    quote = sentences[0][:160] if sentences else "the transcript was short"
+    return {
+        "summary": (
+            "The transcript shows a workable structure with room for sharper evidence. "
+            "This is practice guidance, not a hiring decision."
+        ),
+        "strengths": [f"Engaged with the questions ({quote}).", "Stayed on the round topic."],
+        "improvements": [
+            "Quantify outcomes with the numbers you actually measured.",
+            "Name the trade-off behind each design choice.",
+        ],
+        "next_actions": [
+            "Rewrite two project bullets with a real metric.",
+            "Practise one 90-second answer with context, action and result.",
+            "Prepare one failure story and what you changed.",
+        ],
+    }
+
+
+def _mock_explain(variables: dict[str, Any]) -> dict[str, Any]:
+    answer = str(variables.get("answer", ""))
+    keywords = re.findall(r"[A-Za-z]{5,}", answer)[:2] or ["your approach"]
+    return {
+        "questions": [
+            f"Why did you choose this approach for {keywords[0]}?",
+            "What changes if the input size doubles?",
+        ]
+    }
+
+
+def _mock_bridge(variables: dict[str, Any]) -> dict[str, Any]:
+    resume_text = str(variables.get("resume_text", ""))
+    lines = [ln for ln in _lines(resume_text) if ln.startswith(("-", "•", "*"))]
+    sections = []
+    for raw in lines[:6]:
+        original = re.sub(r"^[\-•*]\s*", "", raw).strip()
+        if len(original) < 12:
+            continue
+        sections.append(
+            {
+                "section": "experience",
+                "original": original,
+                "rewritten": original,
+                "transferable_skill": "structured problem solving",
+            }
+        )
+    return {
+        "headline": "Core-engineering graduate moving into software, with real project evidence.",
+        "sections": sections,
+        "gaps": [
+            {
+                "item": "Measured outcome",
+                "reason": "Add a real number (test accuracy, time saved) only if you measured it.",
+            }
+        ],
+    }
+
+
+def _mock_gd_turn(variables: dict[str, Any]) -> dict[str, Any]:
+    stance = str(variables.get("stance", "neutral"))
+    topic = str(variables.get("topic", "the topic"))
+    return {
+        "message": (
+            f"Building on that: I think {topic} needs a clearer metric before we compare options. "
+            f"My stance is {stance} because the trade-off is measurable."
+        ),
+        "responds_to": "student",
+        "stance": stance,
+    }
+
+
+def _mock_gd_moderator(variables: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "message": "Let's hear from someone who has not spoken yet — what is your view?",
+        "invite": "participant_a",
+    }
+
+
+def _mock_cards(variables: dict[str, Any]) -> dict[str, Any]:
+    names = variables.get("project_names", []) or []
+    cards = []
+    for index, name in enumerate(names[:4]):
+        cards.append(
+            {
+                "question": f"Walk me through {name}: what did you build and who used it?",
+                "intent": "ownership and impact",
+                "difficulty": "medium",
+                "source_question": "",
+            }
+        )
+    if not cards:
+        cards.append(
+            {
+                "question": "Tell me about the project you are most proud of.",
+                "intent": "ownership and impact",
+                "difficulty": "medium",
+                "source_question": "",
+            }
+        )
+    return {"cards": cards}
+
+
 class MockProvider:
     """Deterministic provider; same inputs always produce the same JSON."""
 
@@ -521,6 +653,30 @@ class MockProvider:
             payload = _mock_followup(variables)
         elif task == "scoring":
             payload = _mock_score(variables)
+        elif task == "interview_feedback":
+            payload = _mock_feedback(variables)
+        elif task == "explain_answer":
+            payload = _mock_explain(variables)
+        elif task == "bridge_resume":
+            payload = _mock_bridge(variables)
+        elif task == "gd_turn":
+            payload = _mock_gd_turn(variables)
+        elif task == "gd_moderator":
+            payload = _mock_gd_moderator(variables)
+        elif task == "gd_scoring":
+            payload = _mock_score(variables)
+        elif task == "question_cards":
+            payload = _mock_cards(variables)
+        elif task == "roadmap_explanation":
+            payload = {
+                "task_id": str(variables.get("task_id", "")),
+                "why": "This closes a prerequisite gap for your target role.",
+            }
+        elif task == "roadmap_summary":
+            payload = {
+                "summary": "You are on pace. Keep the daily slot and review weak topics weekly.",
+                "encouragements": ["Consistency beats long sessions."],
+            }
         else:
             payload = {"result": "ok"}
         text = json.dumps(payload, ensure_ascii=False)

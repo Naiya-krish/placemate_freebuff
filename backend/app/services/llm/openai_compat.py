@@ -9,10 +9,15 @@ import httpx
 
 from app.core.config import settings
 from app.services.llm.base import LLMMessage, LLMProviderError, LLMResult
+from app.services.llm.resilience import call_with_resilience
 
 
 class OpenAICompatibleProvider:
     name = "openai"
+
+    def __init__(self) -> None:
+        if not settings.llm_api_key and "localhost" not in settings.llm_base_url:
+            raise LLMProviderError("LLM_API_KEY is required for the OpenAI-compatible provider")
 
     def generate(
         self,
@@ -34,17 +39,23 @@ class OpenAICompatibleProvider:
             "max_tokens": max_tokens,
             "response_format": {"type": "json_object"},
         }
-        try:
-            response = httpx.post(
-                f"{settings.llm_base_url.rstrip('/')}/chat/completions",
-                json=payload,
-                headers={"Authorization": f"Bearer {settings.llm_api_key}"},
-                timeout=90,
-            )
-            response.raise_for_status()
-            data = response.json()
-        except httpx.HTTPError as exc:
-            raise LLMProviderError(f"LLM request failed: {exc}") from exc
+        def _post() -> dict:
+            try:
+                response = httpx.post(
+                    f"{settings.llm_base_url.rstrip('/')}/chat/completions",
+                    json=payload,
+                    headers={"Authorization": f"Bearer {settings.llm_api_key}"},
+                    timeout=settings.llm_timeout_seconds,
+                )
+            except httpx.HTTPError as exc:
+                raise LLMProviderError(f"LLM request failed: {type(exc).__name__}") from exc
+            if response.status_code >= 400:
+                error = LLMProviderError(f"LLM HTTP {response.status_code}")
+                error.status_code = response.status_code  # type: ignore[attr-defined]
+                raise error
+            return response.json()
+
+        data = call_with_resilience(_post, provider=self.name)
         try:
             text = data["choices"][0]["message"]["content"]
         except (KeyError, IndexError) as exc:

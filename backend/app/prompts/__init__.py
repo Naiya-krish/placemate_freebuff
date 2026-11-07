@@ -51,9 +51,30 @@ def load_prompts() -> dict[str, PromptSpec]:
     return specs
 
 
+def resolve_prompt_id(prompt_id: str) -> str:
+    """Map a logical task to its highest registered version.
+
+    A task may have several versions (``scoring:v1``, ``scoring:v2``). Callers
+    ask for ``scoring`` and receive the newest registered version, so bumping a
+    prompt is a manifest change plus a new file - no code change in routes.
+    """
+    specs = load_prompts()
+    if prompt_id in specs:
+        return prompt_id
+    candidates = [pid for pid in specs if pid.startswith(f"{prompt_id}:")]
+    if not candidates:
+        raise PromptNotFoundError(prompt_id)
+
+    def _key(pid: str) -> tuple[int, str]:
+        version = specs[pid].version.lstrip("v")
+        return (int(version) if version.isdigit() else 0, pid)
+
+    return max(candidates, key=_key)
+
+
 def get_prompt(prompt_id: str) -> PromptSpec:
     try:
-        return load_prompts()[prompt_id]
+        return load_prompts()[resolve_prompt_id(prompt_id)]
     except KeyError as exc:
         raise PromptNotFoundError(prompt_id) from exc
 

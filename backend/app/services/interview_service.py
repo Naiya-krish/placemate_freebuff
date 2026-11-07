@@ -2,23 +2,26 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.core.errors import ApiError, NotFoundError
-from app.models.enums import ROUND_ORDER, InterviewStatus, Round, Speaker
-from app.models.interview import Interview, InterviewTurn
+from app.core.config import settings
+from app.core.errors import ApiError, AIOutputError, BudgetExceededError, NotFoundError
+from app.models.enums import ROUND_ORDER, InterviewStatus, QuestionStatus, Round, Speaker
+from app.models.interview import Interview, InterviewScore, InterviewTurn
 from app.models.resume import Resume
 from app.models.rubric import RubricVersion
+from app.models.usage import UsageEvent
 from app.models.user import User
 from app.prompts import prompt_version
-from app.schemas.ai import InterviewQuestionAI
+from app.schemas.ai import FeedbackAI, InterviewQuestionAI
 from app.services import gamification
-from app.services.defaults import active_rubric, role_code
+from app.services.defaults import active_rubric, apply_track_weights, role_code
 from app.services.embeddings import retrieve_questions
 from app.services.llm.client import LLMClient
 from app.services.safety import fence_untrusted, sanitize_text
@@ -36,6 +39,8 @@ ROUND_TOPICS: dict[str, str] = {
 }
 MAX_FOLLOWUPS = 2
 
+logger = logging.getLogger(__name__)
+
 
 @dataclass
 class NextStep:
@@ -46,6 +51,68 @@ class NextStep:
     events: list[dict[str, Any]] = field(default_factory=list)
 
 
+def _track_context(db: Session, user: User) -> tuple[str | None, dict[str, Any]]:
+    """Resolve the student's track (Phase 2B) and its interview refinements."""
+    from app.core.flags import is_enabled
+
+    if not is_enabled("TRACKS_ENABLED"):
+        return None, {}
+    try:
+        from app.services.tracks import resolve_track_for_user
+
+        track = resolve_track_for_user(db, user)
+    except Exception:  # pragma: no cover - defensive: never block an interview
+        return None, {}
+    if track is None:
+        return None, {}
+    weights: dict[str, Any] = {}
+    if track.rubric_id:
+        from app.models.track import TrackRubric
+
+        rubric_variant = db.get(TrackRubric, track.rubric_id)
+        if rubric_variant is not None:
+            weights = dict(rubric_variant.weights or {})
+    return track.slug, {
+        "track_slug": track.slug,
+        "rounds": _rounds_from_track(track),
+        "question_set_id": str(track.question_set_id) if track.question_set_id else None,
+        "probe_mode": track.project_probe_mode,
+        "weights": weights,
+    }
+
+
+def _rounds_from_track(track: Any) -> list[str]:
+    plan = track.round_plan or []
+    for entry in plan:
+        rounds = entry.get("rounds") if isinstance(entry, dict) else None
+        if rounds:
+            return [str(r) for r in rounds]
+    return [r.value for r in ROUND_ORDER]
+
+
+def _pick_probe(probe_mode: str | None, project_names: list[str]) -> str:
+    name = project_names[0] if project_names else "your project"
+    if probe_mode == "ai_ds":
+        return (
+            f"For {name}, how did you clean the data and check for leakage, and what baseline "
+            "did you beat?"
+        )
+    if probe_mode == "core_to_it":
+        return (
+            f"For {name}, which part of the work would you reuse in a software role, and what "
+            "engineering practice did you learn from it?"
+        )
+    if probe_mode == "vlsi_embedded":
+        return (
+            f"For {name}, what were the timing, power or memory constraints, and how did you "
+            "verify them?"
+        )
+    return (
+        f"For {name}, what was the hardest constraint you worked under, and what trade-off did "
+        "you choose?"
+    )
+
+
 def create_interview(
     db: Session,
     user: User,
@@ -53,25 +120,44 @@ def create_interview(
     resume: Resume,
     role: str,
     target_role: str | None,
+    mode: str = "text",
+    language: str | None = None,
+    phase: str = "practice",
 ) -> Interview:
     rubric = active_rubric(db, user.college_id)
     code = role_code(target_role or user.target_role or role)
+    track_slug, track_meta = _track_context(db, user)
     interview = Interview(
         college_id=user.college_id,
         user_id=user.id,
         resume_id=resume.id,
         role=code if role in {"auto", ""} else role,
         status=InterviewStatus.ACTIVE.value,
-        current_round=Round.PROJECT.value,
+        current_round=(track_meta.get("rounds") or [Round.PROJECT.value])[0],
         current_index=0,
         rubric_version=rubric.version,
         prompt_version=prompt_version("interview_question"),
         model="mock",
+        mode=mode,
+        language=(language or user.interview_language or "en"),
+        track_slug=track_slug,
+        round_plan=track_meta.get("rounds") or [r.value for r in ROUND_ORDER],
+        deadline_at=datetime.now(UTC) + timedelta(seconds=_interview_budget_seconds()),
+        phase=phase,
+        question_set=track_meta.get("question_set_id", "") or "",
+        scoring_status="pending",
     )
+    interview._track_weights = track_meta.get("weights") or {}  # type: ignore[attr-defined]
+    interview._probe_mode = track_meta.get("probe_mode")  # type: ignore[attr-defined]
     db.add(interview)
     gamification.touch_streak(user)
     db.flush()
     return interview
+
+
+def _interview_budget_seconds() -> int:
+    # Generous server-side wall-clock budget; per-question limits are separate.
+    return max(6 * 3600, settings.interview_question_seconds * 20)
 
 
 def _project_names(resume: Resume | None) -> list[str]:
@@ -106,6 +192,7 @@ def _save_turn(
     content: str,
     is_followup: bool = False,
     hint_used: bool = False,
+    question_id: uuid.UUID | None = None,
 ) -> InterviewTurn:
     count = db.query(InterviewTurn).filter(InterviewTurn.interview_id == interview.id).count()
     turn = InterviewTurn(
@@ -117,10 +204,42 @@ def _save_turn(
         content=content[:6000],
         is_followup=is_followup,
         hint_used=hint_used,
+        question_id=question_id,
+        source="voice" if interview.mode == "voice" else "text",
     )
     db.add(turn)
     db.flush()
     return turn
+
+
+def _candidate_questions(
+    db: Session,
+    interview: Interview,
+    *,
+    limit: int = 4,
+) -> list[Any]:
+    """Retrieve reviewed questions only in production mode (content gate)."""
+    topic = ROUND_TOPICS.get(interview.current_round, "technical")
+    rows = retrieve_questions(
+        db,
+        college_id=interview.college_id,
+        role=interview.role,
+        topic=topic,
+        query=f"{interview.role} {interview.current_round}",
+        limit=limit * 3,
+    )
+    production = settings.is_production and settings.content_gate_enabled
+    filtered = []
+    for row in rows:
+        status = getattr(row, "status", "draft")
+        if status == QuestionStatus.FLAGGED.value or not row.is_active:
+            continue
+        if production and status != QuestionStatus.REVIEWED.value:
+            continue
+        filtered.append(row)
+        if len(filtered) >= limit:
+            break
+    return filtered
 
 
 def generate_question(
@@ -134,19 +253,23 @@ def generate_question(
 ) -> tuple[InterviewTurn, InterviewQuestionAI]:
     resume = db.get(Resume, interview.resume_id) if interview.resume_id else None
     projects = _project_names(resume)
-    candidates = retrieve_questions(
-        db,
-        college_id=interview.college_id,
-        role=interview.role,
-        topic=ROUND_TOPICS.get(interview.current_round, "technical"),
-        query=f"{interview.role} {interview.current_round} {last_answer} {' '.join(projects)}",
-        limit=4,
-    )
+    candidates = _candidate_questions(db, interview)
     candidate_prompts = [q.prompt for q in candidates]
     asked = _asked_questions(db, interview)
+    earlier = [
+        t.content
+        for t in db.query(InterviewTurn)
+        .filter(
+            InterviewTurn.interview_id == interview.id,
+            InterviewTurn.speaker == Speaker.CANDIDATE.value,
+        )
+        .order_by(InterviewTurn.idx.asc())
+        .all()
+    ]
     variables = {
         "role": interview.role,
         "round": interview.current_round,
+        "language": interview.language or "en",
         "resume_block": fence_untrusted(
             "RESUME_CONTEXT", resume.raw_text if resume else "No resume on file", max_chars=6000
         ),
@@ -165,15 +288,43 @@ def generate_question(
             "PREVIOUS_QUESTION", last_question, max_chars=800
         ),
         "previous_answer_block": fence_untrusted("CANDIDATE_ANSWER", last_answer, max_chars=3000),
+        "earlier_turns": fence_untrusted(
+            "EARLIER_ANSWERS", "\n".join(a[:300] for a in earlier[-4:]) or "none", max_chars=1600
+        ),
+        "reference_points": "- (see question bank)",
+        "track_context": (
+            f"Track: {interview.track_slug}. " if interview.track_slug else ""
+        ),
     }
+    if interview.current_round == Round.PROJECT.value and not followup:
+        variables["vehicle_hint"] = _pick_probe(
+            getattr(interview, "_probe_mode", None), projects
+        )
     llm = LLMClient(db, user, feature="interview_question")
     prompt_id = "interview_followup" if followup else "interview_question"
     ai, meta = llm.structured(prompt_id, variables, InterviewQuestionAI, retries=1)
+
+    source_id: uuid.UUID | None = None
+    for row in candidates:
+        if str(row.prompt).strip() and str(row.prompt).strip()[:60] in ai.question:
+            source_id = row.id
+            break
     turn = _save_turn(
-        db, interview, speaker=Speaker.INTERVIEWER, content=ai.question, is_followup=followup
+        db,
+        interview,
+        speaker=Speaker.INTERVIEWER,
+        content=ai.question,
+        is_followup=followup,
+        question_id=source_id,
     )
     interview.model = meta.model
     interview.prompt_version = prompt_version(prompt_id)
+    interview.current_question_started_at = datetime.now(UTC)
+    interview.tokens_used = (interview.tokens_used or 0) + meta.total_tokens
+    # A hard token cap must never throw away a completed interview; the client
+    # caps turns per round, so this only logs an over-budget session.
+    if interview.tokens_used > settings.interview_max_tokens:
+        logger.warning("interview_over_token_budget interview=%s", interview.id)
     db.flush()
     return turn, ai
 
@@ -183,9 +334,29 @@ def start_interview(db: Session, user: User, interview: Interview) -> InterviewT
     return turn
 
 
-def submit_answer(db: Session, user: User, interview: Interview, content: str) -> NextStep:
+def submit_answer(
+    db: Session,
+    user: User,
+    interview: Interview,
+    content: str,
+    *,
+    answer_seconds: int = 0,
+    idempotency_key: str | None = None,
+) -> NextStep:
     if interview.status != InterviewStatus.ACTIVE.value:
         raise ApiError(409, "Interview is already complete", "interview_complete")
+    if idempotency_key:
+        existing = (
+            db.query(InterviewTurn)
+            .filter(
+                InterviewTurn.interview_id == interview.id,
+                InterviewTurn.idempotency_key == idempotency_key,
+            )
+            .one_or_none()
+        )
+        if existing is not None:
+            # Replayed submission after a reconnect: return the next pending question.
+            return NextStep()
     answer = sanitize_text(content, max_chars=4000)
     if len(answer.strip()) < 2:
         raise ApiError(422, "Answer is too short", "answer_too_short")
@@ -199,7 +370,9 @@ def submit_answer(db: Session, user: User, interview: Interview, content: str) -
         .order_by(InterviewTurn.idx.desc())
         .first()
     )
-    _save_turn(db, interview, speaker=Speaker.CANDIDATE, content=answer)
+    turn = _save_turn(db, interview, speaker=Speaker.CANDIDATE, content=answer)
+    turn.answer_seconds = max(0, answer_seconds)
+    turn.idempotency_key = idempotency_key
     step = NextStep()
 
     word_count = len(answer.split())
@@ -223,22 +396,29 @@ def submit_answer(db: Session, user: User, interview: Interview, content: str) -
         step.question = question
         return step
 
+    # Only a direct question consumes a slot; a probe does not.
     if last_question is not None and not last_question.is_followup:
         interview.current_index += 1
 
     planned = QUESTIONS_PER_ROUND.get(interview.current_round, 3)
     if interview.current_index >= planned:
         step.round_completed = interview.current_round
-        current_idx = ROUND_ORDER.index(Round(interview.current_round))
-        if current_idx >= len(ROUND_ORDER) - 1:
+        round_plan = interview.round_plan or [r.value for r in ROUND_ORDER]
+        current_idx = round_plan.index(interview.current_round) if interview.current_round in round_plan else len(round_plan) - 1
+        if current_idx >= len(round_plan) - 1:
             step.finished = True
             interview.current_index = planned
             db.flush()
             return step
-        interview.current_round = ROUND_ORDER[current_idx + 1].value
+        interview.current_round = round_plan[current_idx + 1]
         interview.current_index = 0
+        interview.followups_asked = 0
         step.next_round = interview.current_round
 
+    if interview.status != InterviewStatus.ACTIVE.value:
+        # A safety cap (for example the per-interview token budget) ended the session.
+        db.flush()
+        return step
     question, _ = generate_question(db, user, interview, followup=False)
     step.question = question
     db.flush()
@@ -246,6 +426,23 @@ def submit_answer(db: Session, user: User, interview: Interview, content: str) -
 
 
 def finish_interview(
+    db: Session,
+    user: User,
+    interview: Interview,
+    rubric: RubricVersion,
+    client: LLMClient | None = None,
+) -> dict[str, Any]:
+    try:
+        return _finish_and_score(db, user, interview, rubric, client)
+    except (AIOutputError, BudgetExceededError):
+        interview.scoring_status = "scoring_failed"
+        interview.status = InterviewStatus.COMPLETED.value
+        interview.completed_at = interview.completed_at or datetime.now(UTC)
+        db.commit()
+        raise
+
+
+def _finish_and_score(
     db: Session,
     user: User,
     interview: Interview,
@@ -270,6 +467,81 @@ def finish_interview(
     gamification.award_xp(user, 60)
     db.flush()
     return result
+
+
+def score_finished_interview(
+    db: Session, user: User, interview: Interview, rubric: RubricVersion
+) -> dict[str, Any]:
+    """Background-worker entry point. Never raises for a scoring failure."""
+    try:
+        result = score_interview(db, user, interview, rubric)
+        interview.status = InterviewStatus.COMPLETED.value
+        interview.completed_at = interview.completed_at or datetime.now(UTC)
+        interview.scoring_status = "scored"
+        db.commit()
+        try:
+            _attach_narrative_feedback(db, user, interview, result)
+            db.commit()
+        except (AIOutputError, BudgetExceededError):
+            db.rollback()
+        return result
+    except (AIOutputError, BudgetExceededError) as exc:
+        db.rollback()
+        interview.scoring_status = "scoring_failed"
+        interview.status = InterviewStatus.COMPLETED.value
+        interview.completed_at = interview.completed_at or datetime.now(UTC)
+        db.commit()
+        return {"error": str(exc), "scoring_status": "scoring_failed"}
+
+
+def _attach_narrative_feedback(
+    db: Session, user: User, interview: Interview, result: dict[str, Any]
+) -> None:
+    turns = (
+        db.query(InterviewTurn)
+        .filter(InterviewTurn.interview_id == interview.id)
+        .order_by(InterviewTurn.idx.asc())
+        .all()
+    )
+    from app.services.scoring import build_transcript
+
+    scores_block = "\n".join(
+        f"- {c['label']}: {c['score']}/10 - {c['note']}" for c in result.get("criteria", [])
+    )
+    variables = {
+        "language": interview.language or "en",
+        "scores_block": scores_block,
+        "transcript_block": fence_untrusted(
+            "TRANSCRIPT", build_transcript(turns), max_chars=14_000
+        ),
+    }
+    llm = LLMClient(db, user, feature="interview_feedback")
+    narrative, meta = llm.structured("interview_feedback", variables, FeedbackAI, retries=1)
+    feedback = dict(interview.feedback or {})
+    feedback.update(
+        {
+            "summary": narrative.summary,
+            "strengths": narrative.strengths,
+            "improvements": narrative.improvements,
+            "next_actions": narrative.next_actions,
+        }
+    )
+    interview.feedback = feedback
+    row = db.query(InterviewScore).filter(InterviewScore.interview_id == interview.id).one_or_none()
+    if row is not None:
+        row.feedback_prompt_version = prompt_version("interview_feedback")
+    db.flush()
+
+
+def monthly_tokens(db: Session, user: User) -> int:
+    from app.services.cost import current_month
+
+    total = (
+        db.query(UsageEvent)
+        .filter(UsageEvent.user_id == user.id, UsageEvent.month == current_month())
+        .all()
+    )
+    return sum(row.input_tokens + row.output_tokens for row in total)
 
 
 def hint_for(db: Session, interview: Interview) -> str:
@@ -302,3 +574,26 @@ def get_owned_interview(db: Session, user: User, interview_id: uuid.UUID) -> Int
     if interview is None:
         raise NotFoundError("Interview not found")
     return interview
+
+
+def rubric_for_interview(db: Session, user: User, interview: Interview) -> RubricVersion:
+    row = (
+        db.query(RubricVersion)
+        .filter(
+            RubricVersion.college_id == user.college_id,
+            RubricVersion.version == interview.rubric_version,
+        )
+        .one_or_none()
+    )
+    if row is None:
+        return active_rubric(db, user.college_id)
+    weights = getattr(interview, "_track_weights", None)
+    if weights:
+        row = RubricVersion(
+            college_id=row.college_id,
+            version=row.version,
+            label=row.label,
+            criteria=apply_track_weights(row.criteria, weights),
+            is_active=row.is_active,
+        )
+    return row

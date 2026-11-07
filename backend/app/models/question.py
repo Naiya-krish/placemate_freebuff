@@ -31,3 +31,22 @@ class QuestionBank(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+    # --- launch L1 additions ---
+    reference_key_points: Mapped[list[str]] = mapped_column(
+        JSONType, default=list, nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(16), default="draft", nullable=False, index=True)
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    source: Mapped[str] = mapped_column(String(80), default="seed", nullable=False)
+    # Phase 2: tracks and language variants
+    track_slugs: Mapped[list[str]] = mapped_column(JSONType, default=list, nullable=False)
+    language: Mapped[str] = mapped_column(String(8), default="en", nullable=False)
+    is_ai_generated: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    @property
+    def is_reviewed(self) -> bool:
+        return self.status == "reviewed"

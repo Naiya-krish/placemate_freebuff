@@ -1,40 +1,110 @@
 {
-  "prompt_set_version": "v1",
+  "prompt_set_version": "v2",
   "prompts": {
-    "resume_parse": {
+    "resume_parse:v1": {
       "version": "v1",
       "file": "v1/resume_parse.md",
       "tier": "cheap",
       "temperature": 0.0,
       "max_tokens": 2200
     },
-    "resume_analysis": {
+    "resume_parse:v2": {
+      "version": "v2",
+      "file": "v2/resume_parse.md",
+      "tier": "cheap",
+      "temperature": 0.0,
+      "max_tokens": 2200
+    },
+    "resume_analysis:v1": {
       "version": "v1",
       "file": "v1/resume_analysis.md",
       "tier": "cheap",
       "temperature": 0.2,
       "max_tokens": 1800
     },
-    "interview_question": {
+    "resume_analysis:v2": {
+      "version": "v2",
+      "file": "v2/resume_analysis.md",
+      "tier": "cheap",
+      "temperature": 0.2,
+      "max_tokens": 1800
+    },
+    "interview_question:v1": {
       "version": "v1",
       "file": "v1/interview_question.md",
       "tier": "cheap",
       "temperature": 0.5,
-      "max_tokens": 300
+      "max_tokens": 400
     },
-    "interview_followup": {
+    "interview_question:v2": {
+      "version": "v2",
+      "file": "v2/interview_question.md",
+      "tier": "cheap",
+      "temperature": 0.5,
+      "max_tokens": 400
+    },
+    "interview_followup:v1": {
       "version": "v1",
       "file": "v1/interview_followup.md",
       "tier": "cheap",
       "temperature": 0.5,
-      "max_tokens": 300
+      "max_tokens": 400
     },
-    "scoring": {
+    "interview_followup:v2": {
+      "version": "v2",
+      "file": "v2/interview_followup.md",
+      "tier": "cheap",
+      "temperature": 0.5,
+      "max_tokens": 400
+    },
+    "scoring:v1": {
       "version": "v1",
       "file": "v1/scoring.md",
       "tier": "scoring",
       "temperature": 0.2,
-      "max_tokens": 1400
+      "max_tokens": 1600
+    },
+    "scoring:v2": {
+      "version": "v2",
+      "file": "v2/scoring.md",
+      "tier": "scoring",
+      "temperature": 0.2,
+      "max_tokens": 1600
+    },
+    "interview_feedback:v2": {
+      "version": "v2",
+      "file": "v2/interview_feedback.md",
+      "tier": "cheap",
+      "temperature": 0.3,
+      "max_tokens": 900
+    },
+    "gd_turn:v2": {
+      "version": "v2",
+      "file": "v2/gd_turn.md",
+      "tier": "cheap",
+      "temperature": 0.6,
+      "max_tokens": 400
+    },
+    "gd_moderator:v2": {
+      "version": "v2",
+      "file": "v2/gd_moderator.md",
+      "tier": "cheap",
+      "temperature": 0.5,
+      "max_tokens": 400
+    },
+    "gd_scoring:v2": {
+      "version": "v2",
+      "file": "v2/gd_scoring.md",
+      "tier": "scoring",
+      "temperature": 0.2,
+      "max_tokens": 1600
+    },
+    "explain_answer:v2": {
+      "version": "v2",
+      "file": "v2/explain_answer.md",
+      "tier": "cheap",
+      "temperature": 0.4,
+      "max_tokens": 500
     }
   }
 }

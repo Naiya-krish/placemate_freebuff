@@ -21,8 +21,10 @@ class UsageEvent(Base):
     )
     feature: Mapped[str] = mapped_column(String(40), nullable=False)
     model: Mapped[str] = mapped_column(String(120), nullable=False)
+    provider: Mapped[str] = mapped_column(String(40), default="mock", nullable=False)
     input_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     output_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    audio_seconds: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     cost_usd: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     month: Mapped[str] = mapped_column(String(7), index=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(

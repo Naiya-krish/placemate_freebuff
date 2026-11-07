@@ -36,6 +36,15 @@ class Resume(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 
+    # --- Phase 1 launch / Phase 2 additions ---
+    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    parent_resume_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("resumes.id", ondelete="SET NULL")
+    )
+    parsed_edited: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    language: Mapped[str] = mapped_column(String(8), default="en", nullable=False)
+    layout_warnings: Mapped[list[str]] = mapped_column(JSONType, default=list, nullable=False)
+
 
 class ResumeAnalysis(Base):
     __tablename__ = "resume_analyses"
@@ -68,3 +77,10 @@ class ResumeAnalysis(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+    # --- additions ---
+    rubric_version: Mapped[str] = mapped_column(String(32), default="resume-v1", nullable=False)
+    track_slug: Mapped[str | None] = mapped_column(String(60))
+    evidence_check: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
+    summary: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    confidence: Mapped[str] = mapped_column(String(20), default="normal", nullable=False)

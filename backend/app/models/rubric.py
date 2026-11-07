@@ -25,3 +25,7 @@ class RubricVersion(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+    # --- additions ---
+    track_slug: Mapped[str | None] = mapped_column(String(60))
+    selected_by_admin: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

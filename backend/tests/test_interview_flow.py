@@ -82,8 +82,8 @@ def test_full_three_round_interview_over_websocket(client: TestClient, db) -> No
 
         assert scored is not None, "interview never returned a score"
         assert 0 <= scored["overall"] <= 100
-        assert scored["rubric_version"] == "v1"
-        assert scored["prompt_version"] == "v1"
+        assert scored["rubric_version"] == "v2"
+        assert scored["prompt_version"] == "v2"
         assert scored["criteria"]
 
     feedback = client.get(

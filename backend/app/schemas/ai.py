@@ -87,11 +87,22 @@ class InterviewQuestionAI(StrictModel):
     question: str = Field(min_length=8, max_length=600)
     intent: str = Field(default="assess depth", max_length=200)
     difficulty: str = Field(default="medium", max_length=20)
+    source_question: str = Field(default="", max_length=600)
 
     @field_validator("difficulty")
     @classmethod
     def valid_difficulty(cls, value: str) -> str:
         return value if value in {"easy", "medium", "hard"} else "medium"
+
+    @field_validator("question")
+    @classmethod
+    def single_question(cls, value: str) -> str:
+        # Guard against models that emit a paragraph of questions.
+        value = value.strip()
+        if value.count("?") > 2:
+            first = value.split("?")[0]
+            return (first + "?").strip()
+        return value
 
 
 class CriterionScoreAI(StrictModel):
@@ -99,6 +110,7 @@ class CriterionScoreAI(StrictModel):
     score: int = Field(ge=0, le=10)
     note: str = Field(min_length=3, max_length=600)
     improvement: str = Field(min_length=3, max_length=400)
+    evidence: str = Field(default="", max_length=400)
 
 
 class RubricScoreAI(StrictModel):
@@ -113,3 +125,52 @@ class RubricScoreAI(StrictModel):
         if len(keys) != len(set(keys)):
             raise ValueError("duplicate rubric criterion keys")
         return self
+
+
+class FeedbackAI(StrictModel):
+    summary: str = Field(min_length=3, max_length=1200)
+    strengths: list[str] = Field(default_factory=list, max_length=5)
+    improvements: list[str] = Field(default_factory=list, max_length=5)
+    next_actions: list[str] = Field(default_factory=list, max_length=5)
+
+
+class ExplainAnswerAI(StrictModel):
+    questions: list[str] = Field(min_length=1, max_length=3)
+
+
+class BridgeSectionAI(StrictModel):
+    section: str = Field(default="experience", max_length=60)
+    original: str = Field(min_length=1, max_length=1200)
+    rewritten: str = Field(min_length=1, max_length=1500)
+    transferable_skill: str = Field(default="", max_length=200)
+
+
+class BridgeResumeAI(StrictModel):
+    headline: str = Field(default="", max_length=200)
+    sections: list[BridgeSectionAI] = Field(default_factory=list, max_length=20)
+    gaps: list[MissingEvidenceAI] = Field(default_factory=list, max_length=15)
+
+
+class GDTurnAI(StrictModel):
+    message: str = Field(min_length=2, max_length=600)
+    responds_to: str = Field(default="student", max_length=40)
+    stance: str = Field(default="", max_length=80)
+
+
+class GDModeratorAI(StrictModel):
+    message: str = Field(min_length=2, max_length=500)
+    invite: str = Field(default="student", max_length=40)
+
+
+class QuestionCardsAI(StrictModel):
+    cards: list[InterviewQuestionAI] = Field(default_factory=list, max_length=10)
+
+
+class RoadmapExplanationAI(StrictModel):
+    task_id: str = Field(default="", max_length=64)
+    why: str = Field(min_length=3, max_length=500)
+
+
+class RoadmapSummaryAI(StrictModel):
+    summary: str = Field(min_length=3, max_length=1200)
+    encouragements: list[str] = Field(default_factory=list, max_length=4)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time
 from typing import Any
 
 from sqlalchemy import func
@@ -48,12 +48,54 @@ def monthly_spend(db: Session, user_id: object, month: str | None = None) -> flo
     return float(total or 0.0)
 
 
+def daily_spend(db: Session, college_id: object | None = None) -> float:
+    """Total spend since UTC midnight (optionally for one college).
+
+    This is the application-level hard cap. Google budget alerts only notify;
+    they do not stop spending, so the API itself refuses to call the model once
+    the cap is hit.
+    """
+    midnight = datetime.combine(date.today(), time.min, tzinfo=UTC)
+    query = db.query(func.coalesce(func.sum(UsageEvent.cost_usd), 0.0)).filter(
+        UsageEvent.created_at >= midnight
+    )
+    if college_id is not None:
+        query = query.filter(UsageEvent.college_id == college_id)
+    return float(query.scalar() or 0.0)
+
+
+def assert_daily_cap(db: Session, user: User) -> None:
+    if settings.daily_spend_cap_usd <= 0:
+        return
+    if daily_spend(db) >= settings.daily_spend_cap_usd:
+        raise BudgetExceededError(
+            "PlaceMate has paused AI calls for today (the daily safety cap was reached). "
+            "Your data is safe and the limit resets at midnight UTC."
+        )
+
+
+def college_monthly_spend(db: Session, college_id: object, month: str | None = None) -> float:
+    month = month or current_month()
+    total = (
+        db.query(func.coalesce(func.sum(UsageEvent.cost_usd), 0.0))
+        .filter(UsageEvent.college_id == college_id, UsageEvent.month == month)
+        .scalar()
+    )
+    return float(total or 0.0)
+
+
 def assert_budget(db: Session, user: User) -> None:
     spent = monthly_spend(db, user.id)
     if spent >= settings.per_user_monthly_budget:
         raise BudgetExceededError(
             f"Monthly AI budget of ${settings.per_user_monthly_budget:.2f} is exhausted. "
             "It resets on the 1st of next month."
+        )
+    college_spent = college_monthly_spend(db, user.college_id)
+    if settings.per_college_monthly_budget > 0 and college_spent >= settings.per_college_monthly_budget:
+        raise BudgetExceededError(
+            "Your college's monthly AI allowance has been used up. "
+            "Please ask your placement cell to top it up."
         )
 
 
@@ -65,18 +107,19 @@ def record_usage(
     result: Any,
     prompt_version: str | None = None,
 ) -> UsageEvent:
+    label = feature if not prompt_version else f"{feature}@{prompt_version}"
     event = UsageEvent(
         college_id=user.college_id,
         user_id=user.id,
-        feature=feature,
+        feature=label[:40],
         model=result.model,
+        provider=getattr(result, "provider", "mock") or "mock",
         input_tokens=result.input_tokens,
         output_tokens=result.output_tokens,
         cost_usd=estimate_cost(result.model, result.input_tokens, result.output_tokens),
         month=current_month(),
     )
     db.add(event)
-    # Log the prompt version in the feature label trail (kept short, no PII).
     db.flush()
     return event
 

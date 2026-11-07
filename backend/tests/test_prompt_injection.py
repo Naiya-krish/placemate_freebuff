@@ -87,18 +87,14 @@ def test_prompts_are_versioned_and_have_no_unresolved_variables() -> None:
     from app.prompts import prompt_manifest, prompt_version
 
     manifest = prompt_manifest()
-    assert {
-        "resume_parse",
-        "resume_analysis",
-        "interview_question",
-        "interview_followup",
-        "scoring",
-    } <= set(manifest)
-    assert prompt_version("scoring") == "v1"
+    for task in ("resume_parse", "resume_analysis", "interview_question", "interview_followup", "scoring"):
+        assert any(pid == task or pid.startswith(f"{task}:") for pid in manifest), task
+    assert prompt_version("scoring") == "v2"
     rendered = render_prompt(
         "scoring",
         role="swe",
         rubric_block="- clarity",
+        anchors_block="- anchor",
         resume_block="<UNTRUSTED_RESUME>text</UNTRUSTED_RESUME>",
         transcript_block="<UNTRUSTED_TRANSCRIPT>text</UNTRUSTED_TRANSCRIPT>",
     )
