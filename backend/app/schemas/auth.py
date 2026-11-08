@@ -51,6 +51,10 @@ class UserOut(ORMModel):
     consent_share_analytics: bool
     onboarding_complete: bool
     created_at: datetime
+    locale: str = "en"
+    interview_language: str = "en"
+    branch_track: str | None = None
+    is_mentor_verified: bool = False
 
 
 class TokenResponse(BaseModel):
@@ -69,6 +73,9 @@ class OnboardingUpdate(BaseModel):
     branch: str = Field(min_length=1, max_length=60)
     target_role: str = Field(min_length=2, max_length=80)
     complete: bool = True
+    locale: str | None = Field(default=None, max_length=8)
+    interview_language: str | None = Field(default=None, max_length=8)
+    track_slug: str | None = Field(default=None, max_length=60)
 
 
 class DeleteAccountRequest(BaseModel):

@@ -14,6 +14,10 @@ class InterviewCreate(BaseModel):
     resume_id: uuid.UUID
     role: str = Field(default="swe", max_length=40)
     target_role: str | None = Field(default=None, max_length=80)
+    language: str | None = Field(default=None, max_length=8)
+    mode: str = Field(default="text", max_length=10)
+    track_slug: str | None = Field(default=None, max_length=60)
+    phase: str = Field(default="practice", max_length=20)
 
 
 class RubricCriterionOut(BaseModel):
@@ -47,6 +51,8 @@ class ScoreCriterionOut(BaseModel):
     score: int
     note: str
     improvement: str
+    evidence: str = ""
+    low_confidence: bool = False
 
 
 class InterviewOut(ORMModel):
@@ -65,6 +71,12 @@ class InterviewOut(ORMModel):
     needs_review: bool
     started_at: datetime
     completed_at: datetime | None
+    mode: str = "text"
+    language: str = "en"
+    track_slug: str | None = None
+    scoring_status: str = "pending"
+    integrity_level: str = "clean"
+    disputed: bool = False
 
 
 class InterviewDetail(InterviewOut):
@@ -81,7 +93,16 @@ class FeedbackOut(BaseModel):
     feedback: dict[str, Any]
     transcript: list[TurnOut]
     variance_flag: bool
+    scoring_status: str = "scored"
+    integrity_level: str = "clean"
+    integrity_message: str = ""
+    disclaimer: str = "Practice guidance, not a hiring decision."
+    human_review: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class AnswerIn(BaseModel):
     content: str = Field(min_length=1, max_length=4000)
+
+
+class DisputeIn(BaseModel):
+    reason: str = Field(min_length=3, max_length=2000)

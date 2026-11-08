@@ -25,7 +25,6 @@ from app.models.human import (
     MentorProfile,
     MentorSlot,
     PeerRound,
-    ReviewRequest,
     SessionBooking,
 )
 from app.models.interview import Interview, InterviewTurn
@@ -242,6 +241,58 @@ def run_retention(db: Session, *, today: date | None = None) -> dict[str, int]:
     counts["resumes"] = removed
     db.commit()
     return counts
+
+
+def ensure_legal_documents(db: Session) -> None:
+    """Seed DRAFT legal pages once. They stay marked draft until legal review."""
+    from app.models.compliance import LegalDocument
+
+    defaults = {
+        "terms": (
+            "Terms of Use",
+            "# Terms of Use\n\n**DRAFT - requires legal review before public launch.**\n\n"
+            "PlaceMate is a practice tool for college students. Scores are practice guidance, "
+            "never hiring decisions. You agree to use it honestly and not to upload content you "
+            "do not own.\n",
+        ),
+        "privacy": (
+            "Privacy Policy",
+            "# Privacy Policy\n\n**DRAFT - requires legal review before public launch.**\n\n"
+            "We process resume and interview data to give you feedback. Your college sees "
+            "aggregates only unless you opt in. You can export or delete your data at any time "
+            "from Settings.\n",
+        ),
+        "grievance": (
+            "Grievance contact",
+            "# Grievance Officer\n\n**DRAFT.**\n\nEmail: grievance@example.edu (replace with "
+            "your college's contact before launch). Response within 7 working days.\n",
+        ),
+        "cookies": (
+            "Cookie notice",
+            "# Cookie notice\n\n**DRAFT.**\n\nWe use a single HttpOnly refresh cookie to keep you "
+            "signed in and a preference cookie for language and theme. No advertising cookies.\n",
+        ),
+        "integrity": (
+            "Assessment integrity policy",
+            "# Assessment integrity\n\n**DRAFT - agree with the college before assessments.**\n\n"
+            "PlaceMate records metadata only: tab switches, paste events and answer length "
+            "changes. Never clipboard contents, webcam or screen capture. Flags never change a "
+            "score; a reviewer decides. You can read your own signal summary and contest it.\n",
+        ),
+    }
+    for slug, (title, body) in defaults.items():
+        if db.query(LegalDocument).filter(LegalDocument.slug == slug).first() is None:
+            db.add(
+                LegalDocument(
+                    slug=slug,
+                    title=title,
+                    version="1.0",
+                    body_markdown=body,
+                    draft=True,
+                    requires_legal_review=True,
+                )
+            )
+    db.flush()
 
 
 def backup_policy() -> dict[str, Any]:

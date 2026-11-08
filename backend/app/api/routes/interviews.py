@@ -1,25 +1,34 @@
-"""Interviews: REST lifecycle, rubric visibility and the full-duplex WebSocket room."""
+"""Interviews: REST lifecycle, rubric visibility, voice and the WebSocket room."""
+
+from __future__ import annotations
 
 import json
 import logging
 import uuid
-from typing import Any
+from datetime import UTC, datetime
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import CurrentUser, DbSession, Repo, user_from_ws
+from app.core.tenancy import TenantRepository
 from app.core.config import settings
-from app.core.errors import ApiError, ForbiddenError, NotFoundError
+from app.core.errors import AIOutputError, ApiError, BudgetExceededError, ForbiddenError, NotFoundError
+from app.core.flags import is_enabled
 from app.core.ratelimit import limiter
 from app.db.session import SessionLocal
-from app.models.enums import InterviewStatus, Role, Round
-from app.models.interview import Interview, InterviewTurn
+from app.models.compliance import DisputeRequest
+from app.models.enums import InterviewStatus, LANGUAGES, Role, Round
+from app.models.human import HumanScore, ReviewRequest
+from app.models.interview import Interview, InterviewScore, InterviewTurn
 from app.models.resume import Resume
 from app.models.rubric import RubricVersion
 from app.models.user import User
 from app.schemas.interview import (
+    DisputeIn,
     FeedbackOut,
     InterviewCreate,
     InterviewDetail,
@@ -28,13 +37,15 @@ from app.schemas.interview import (
     ScoreCriterionOut,
     TurnOut,
 )
-from app.services import gamification
+from app.services import analytics_events, gamification, integrity
 from app.services.defaults import active_rubric, ensure_default_rubric
 from app.services.interview_service import (
     create_interview,
     finish_interview,
     get_owned_interview,
     hint_for,
+    rubric_for_interview,
+    score_finished_interview,
     start_interview,
     submit_answer,
 )
@@ -43,18 +54,63 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["interviews"])
 
 
+class AnswerFrame(BaseModel):
+    content: str = Field(min_length=1, max_length=8000)
+    question_id: str | None = None
+    idempotency_key: str | None = Field(default=None, max_length=64)
+    answer_seconds: int = Field(default=0, ge=0, le=3600)
+    signals: dict[str, Any] | None = None
+    edited: bool = False
+
+
+
+
+
 def _rubric(db: DbSession, user: User) -> RubricVersion:
     return ensure_default_rubric(db, user.college_id)
 
 
 @router.get("/rubrics/active", response_model=RubricOut)
-def get_active_rubric(user: CurrentUser, db: DbSession) -> RubricOut:
+def get_active_rubric(
+    user: CurrentUser,
+    db: DbSession,
+    track_slug: str | None = None,
+    language: str | None = None,
+) -> RubricOut:
     rubric = _rubric(db, user)
-    return RubricOut(
-        version=rubric.version,
-        label=rubric.label,
-        criteria=rubric.criteria,  # type: ignore[arg-type]
+    criteria = rubric.criteria
+    if track_slug and is_enabled("TRACKS_ENABLED"):
+        try:
+            from app.services.defaults import apply_track_weights
+            from app.services.tracks import get_track, track_rubric_variant
+
+            track = get_track(db, user.college_id, track_slug)
+            variant = track_rubric_variant(db, track)
+            if variant is not None:
+                criteria = apply_track_weights(criteria, variant.weights)
+        except NotFoundError:
+            pass
+    return RubricOut(version=rubric.version, label=rubric.label, criteria=criteria)  # type: ignore[arg-type]
+
+
+@router.get("/languages")
+def languages() -> list[dict[str, str]]:
+    """Interview languages. The rubric, scale and schema are identical in all."""
+    return [{"code": code, "name": name} for code, name in LANGUAGES.items()]
+
+
+@router.get("/rubrics/versions", response_model=list[RubricOut])
+def rubric_versions(user: CurrentUser, db: DbSession) -> list[RubricOut]:
+    rows = (
+        db.query(RubricVersion)
+        .filter(RubricVersion.college_id == user.college_id)
+        .order_by(RubricVersion.created_at.desc())
+        .all()
     )
+    return [
+        RubricOut(version=row.version, label=row.label, criteria=row.criteria)  # type: ignore[arg-type]
+        for row in rows
+    ]
 
 
 @router.post("/interviews", response_model=InterviewOut, status_code=201)
@@ -64,18 +120,34 @@ def create(
 ) -> Interview:
     if user.role != Role.STUDENT.value:
         raise ForbiddenError("Only students can take interviews")
+    if payload.mode == "voice" and not is_enabled("VOICE_ENABLED"):
+        raise NotFoundError()
     resume = repo.get_or_404(Resume, payload.resume_id, "Resume not found")
     if resume.user_id != user.id:
         raise NotFoundError("Resume not found")
+    if payload.track_slug and is_enabled("TRACKS_ENABLED"):
+        from app.services.tracks import get_track
+
+        track = get_track(db, user.college_id, payload.track_slug)
+        user.track_id = track.id
+        user.branch_track = track.slug
+    language = payload.language if payload.language in LANGUAGES else user.interview_language
     interview = create_interview(
         db,
         user,
         resume=resume,
         role=(payload.role or "auto"),
         target_role=payload.target_role,
+        mode=payload.mode,
+        language=language or "en",
+        phase=payload.phase,
     )
     db.commit()
     db.refresh(interview)
+    analytics_events.track(
+        db, user, "interview_started", {"role": interview.role, "mode": interview.mode}
+    )
+    db.commit()
     return interview
 
 
@@ -111,19 +183,21 @@ def get_interview(interview_id: uuid.UUID, user: CurrentUser, db: DbSession) -> 
 
 @router.post("/interviews/{interview_id}/finish", response_model=FeedbackOut)
 def finish(interview_id: uuid.UUID, user: CurrentUser, db: DbSession) -> FeedbackOut:
+    """Score synchronously. Kept for scripted/offline use; the UI uses the queue path."""
     interview = get_owned_interview(db, user, interview_id)
-    if interview.status != InterviewStatus.ACTIVE.value:
+    if interview.status != InterviewStatus.ACTIVE.value and interview.scoring_status == "scored":
         raise ApiError(409, "Interview is already scored", "already_scored")
-    rubric = (
-        db.query(RubricVersion)
-        .filter(
-            RubricVersion.college_id == user.college_id,
-            RubricVersion.version == interview.rubric_version,
-        )
-        .one_or_none()
-    ) or active_rubric(db, user.college_id)
-    finish_interview(db, user, interview, rubric)
-    db.commit()
+    rubric = rubric_for_interview(db, user, interview)
+    try:
+        finish_interview(db, user, interview, rubric)
+        db.commit()
+    except (AIOutputError, BudgetExceededError) as exc:
+        db.rollback()
+        raise ApiError(
+            503,
+            "Scoring is delayed, not lost. Your answers are saved; retry in a minute.",
+            "scoring_delayed",
+        ) from exc
     db.refresh(interview)
     turns = (
         db.query(InterviewTurn)
@@ -131,24 +205,116 @@ def finish(interview_id: uuid.UUID, user: CurrentUser, db: DbSession) -> Feedbac
         .order_by(InterviewTurn.idx.asc())
         .all()
     )
-    return _feedback(interview, turns)
+    analytics_events.track(db, user, "interview_completed", {"role": interview.role})
+    db.commit()
+    return _feedback(db, interview, turns)
+
+
+@router.post("/interviews/{interview_id}/complete", response_model=FeedbackOut)
+def complete(interview_id: uuid.UUID, user: CurrentUser, db: DbSession) -> FeedbackOut:
+    """End the interview immediately and score in the background.
+
+    The report page polls this endpoint (``scoring_status``) and shows a progress
+    state until the score is ready.
+    """
+    interview = get_owned_interview(db, user, interview_id)
+    if interview.status == InterviewStatus.COMPLETED.value and interview.scoring_status == "scored":
+        turns = _turns(db, interview)
+        return _feedback(db, interview, turns)
+    if interview.status == InterviewStatus.ACTIVE.value:
+        interview.status = InterviewStatus.COMPLETED.value
+        interview.completed_at = datetime.now(UTC)
+        interview.scoring_status = "queued"
+        gamification.touch_streak(user)
+        gamification.award_xp(user, 60)
+        db.commit()
+        _enqueue_scoring(db, interview)
+    turns = _turns(db, interview)
+    analytics_events.track(db, user, "interview_completed", {"role": interview.role})
+    db.commit()
+    return _feedback(db, interview, turns)
 
 
 @router.get("/interviews/{interview_id}/feedback", response_model=FeedbackOut)
 def feedback(interview_id: uuid.UUID, user: CurrentUser, db: DbSession) -> FeedbackOut:
     interview = get_owned_interview(db, user, interview_id)
-    if interview.status != InterviewStatus.COMPLETED.value or interview.overall_score is None:
-        raise ApiError(409, "Finish the interview to see rubric feedback", "not_scored")
-    turns = (
+    turns = _turns(db, interview)
+    if interview.scoring_status in {"queued", "pending"} and interview.overall_score is None:
+        return _feedback(db, interview, turns)
+    if interview.overall_score is None:
+        raise ApiError(409, "Scoring is not available yet for this interview", "not_scored")
+    analytics_events.track(db, user, "score_viewed", {"role": interview.role})
+    db.commit()
+    return _feedback(db, interview, turns)
+
+
+@router.post("/interviews/{interview_id}/dispute", status_code=201)
+def dispute(
+    interview_id: uuid.UUID, payload: DisputeIn, user: CurrentUser, db: DbSession
+) -> dict:
+    interview = get_owned_interview(db, user, interview_id)
+    if interview.overall_score is None:
+        raise ApiError(409, "There is no score to dispute yet", "not_scored")
+    existing = (
+        db.query(DisputeRequest)
+        .filter(
+            DisputeRequest.subject_kind == "interview",
+            DisputeRequest.subject_id == interview.id,
+            DisputeRequest.user_id == user.id,
+            DisputeRequest.status == "open",
+        )
+        .one_or_none()
+    )
+    if existing is not None:
+        return {"id": str(existing.id), "status": existing.status}
+    row = DisputeRequest(
+        college_id=user.college_id,
+        user_id=user.id,
+        subject_kind="interview",
+        subject_id=interview.id,
+        reason=payload.reason,
+    )
+    db.add(row)
+    interview.disputed = True
+    interview.needs_review = True
+    db.flush()
+    # Human mock reviews reuse the same queue (slice 2C).
+    if is_enabled("HUMAN_MOCK_ENABLED") and is_enabled("MENTOR_REVIEW_ENABLED"):
+        try:
+            from app.services import mentors
+
+            review = mentors.request_review(
+                db,
+                user,
+                interview,
+                reason="flagged",
+                share_consent=True,
+            )
+            row.review_request_id = review.id
+        except ApiError:
+            db.rollback()
+            raise
+    analytics_events.track(db, user, "score_disputed", {"role": interview.role})
+    db.commit()
+    return {
+        "id": str(row.id),
+        "status": row.status,
+        "message": "A reviewer will look at the score. Your feedback helps improve the rubric.",
+    }
+
+
+def _turns(db: DbSession, interview: Interview) -> list[InterviewTurn]:
+    return (
         db.query(InterviewTurn)
         .filter(InterviewTurn.interview_id == interview.id)
         .order_by(InterviewTurn.idx.asc())
         .all()
     )
-    return _feedback(interview, turns)
 
 
-def _feedback(interview: Interview, turns: list[InterviewTurn]) -> FeedbackOut:
+def _feedback(
+    db: DbSession, interview: Interview, turns: list[InterviewTurn]
+) -> FeedbackOut:
     criteria = []
     for item in interview.rubric_scores or []:
         criteria.append(
@@ -159,8 +325,20 @@ def _feedback(interview: Interview, turns: list[InterviewTurn]) -> FeedbackOut:
                 score=int(item.get("score", 0)),
                 note=str(item.get("note", "")),
                 improvement=str(item.get("improvement", "")),
+                evidence=str(item.get("evidence", "")),
+                low_confidence=bool(item.get("low_confidence")),
             )
         )
+    flags = [str(item.get("reason", "")) for item in (interview.integrity_flags or [])]
+    human_rows = (
+        db.query(HumanScore)
+        .join(ReviewRequest, ReviewRequest.id == HumanScore.review_request_id)
+        .filter(
+            ReviewRequest.interview_id == interview.id,
+            HumanScore.source != "peer",
+        )
+        .all()
+    )
     return FeedbackOut(
         interview_id=interview.id,
         overall_score=interview.overall_score,
@@ -169,6 +347,21 @@ def _feedback(interview: Interview, turns: list[InterviewTurn]) -> FeedbackOut:
         feedback=interview.feedback,
         transcript=[TurnOut.model_validate(t) for t in turns],
         variance_flag=interview.variance_flag,
+        scoring_status=interview.scoring_status,
+        integrity_level=interview.integrity_level,
+        integrity_message=integrity.message_for_student(interview.integrity_level, flags)
+        if interview.integrity_level != "clean"
+        else "",
+        human_review=[
+            {
+                "overall": row.overall,
+                "criteria": row.criteria,
+                "comments": row.comments,
+                "source": row.source,
+                "blind": row.blind,
+            }
+            for row in human_rows
+        ],
     )
 
 
@@ -184,6 +377,53 @@ def _score_payload(result: dict[str, Any], interview: Interview) -> dict[str, An
         "prompt_version": result["prompt_version"],
         "model": result["model"],
     }
+
+
+def _enqueue_scoring(db: DbSession, interview: Interview) -> None:
+    """Prefer ARQ; fall back to a thread so a demo without Redis still works."""
+    payload = {"interview_id": str(interview.id)}
+    try:
+        import asyncio
+
+        from arq import create_pool
+        from arq.connections import RedisSettings
+
+        async def _push() -> None:
+            pool = await create_pool(RedisSettings.from_dsn(settings.redis_url))
+            await pool.enqueue_job("score_interview_job", payload["interview_id"])
+            await pool.aclose()
+
+        loop = asyncio.new_event_loop()
+        try:
+            loop.run_until_complete(asyncio.wait_for(_push(), timeout=2.0))
+        finally:
+            loop.close()
+        return
+    except Exception:  # noqa: BLE001 - Redis may be absent in local/offline runs
+        logger.info("scoring_queue_unavailable interview=%s", interview.id)
+    _score_inline(interview.id)
+
+
+def _score_inline(interview_id: str) -> None:
+    from app.db.session import SessionLocal
+    from app.services.interview_service import score_finished_interview
+
+    with SessionLocal() as session:
+        interview = session.get(Interview, uuid.UUID(interview_id))
+        if interview is None:
+            return
+        user = session.get(User, interview.user_id)
+        if user is None:
+            return
+        rubric = (
+            session.query(RubricVersion)
+            .filter(
+                RubricVersion.college_id == interview.college_id,
+                RubricVersion.version == interview.rubric_version,
+            )
+            .one_or_none()
+        ) or active_rubric(session, interview.college_id)
+        score_finished_interview(session, user, interview, rubric)
 
 
 @router.websocket("/interviews/{interview_id}/ws")
@@ -229,17 +469,24 @@ async def interview_ws(websocket: WebSocket, interview_id: uuid.UUID) -> None:
                 "interview_id": str(interview.id),
                 "role": interview.role,
                 "round": interview.current_round,
-                "rounds": [r.value for r in Round],
+                "rounds": interview.round_plan or [r.value for r in Round],
+                "language": interview.language,
+                "mode": interview.mode,
+                "track": interview.track_slug,
                 "rubric": {
                     "version": interview.rubric_version,
                     "label": rubric.label if rubric else "Standard rubric",
                     "criteria": rubric.criteria if rubric else [],
                 },
                 "timer_seconds": interview.duration_seconds,
+                "question_seconds": settings.interview_question_seconds,
+                "deadline_at": interview.deadline_at.isoformat() if interview.deadline_at else None,
+                "integrity": is_enabled("INTEGRITY_ENABLED"),
                 "xp": user.xp,
             }
         )
         if turns:
+            # Reconnect resumes at the current question, not from the start.
             last_question = next((t for t in reversed(turns) if t.speaker == "interviewer"), None)
             if last_question:
                 await websocket.send_json(
@@ -270,17 +517,17 @@ async def interview_ws(websocket: WebSocket, interview_id: uuid.UUID) -> None:
         message_count = 0
         while True:
             raw = await websocket.receive_text()
-            if len(raw) > 12_000:
+            if len(raw) > 24_000:
                 await websocket.send_json(
                     {
                         "type": "error",
                         "code": "message_too_large",
-                        "message": "Keep messages under 12 KB.",
+                        "message": "Keep messages under 24 KB.",
                     }
                 )
                 continue
             message_count += 1
-            if message_count > 80:
+            if message_count > 120:
                 await websocket.send_json(
                     {"type": "error", "code": "rate_limited", "message": "Slow down a little."}
                 )
@@ -312,8 +559,19 @@ async def interview_ws(websocket: WebSocket, interview_id: uuid.UUID) -> None:
                     }
                 )
 
-            elif kind == "answer":
-                content = str(message.get("content", "")).strip()
+            elif kind in {"answer", "voice_answer"}:
+                try:
+                    frame = AnswerFrame.model_validate(message)
+                except Exception:  # noqa: BLE001 - pydantic message is enough
+                    await websocket.send_json(
+                        {
+                            "type": "error",
+                            "code": "invalid_answer",
+                            "message": "Give a slightly longer answer.",
+                        }
+                    )
+                    continue
+                content = frame.content.strip()
                 if len(content) < 2:
                     await websocket.send_json(
                         {
@@ -323,9 +581,43 @@ async def interview_ws(websocket: WebSocket, interview_id: uuid.UUID) -> None:
                         }
                     )
                     continue
+                if frame.signals:
+                    _record_turn_signals(db, user, interview, frame.signals)
                 await websocket.send_json({"type": "typing", "on": True})
-                step = await run_in_threadpool(submit_answer, db, user, interview, content)
-                db.commit()
+                try:
+                    step = await run_in_threadpool(
+                        submit_answer,
+                        db,
+                        user,
+                        interview,
+                        content,
+                        answer_seconds=frame.answer_seconds,
+                        idempotency_key=frame.idempotency_key,
+                    )
+                    db.commit()
+                except BudgetExceededError:
+                    db.rollback()
+                    await websocket.send_json(
+                        {
+                            "type": "error",
+                            "code": "budget_exceeded",
+                            "message": (
+                                "You have used this month's AI allowance. Your answers are safe; "
+                                "it resets on the 1st."
+                            ),
+                        }
+                    )
+                    continue
+                except (AIOutputError, ApiError) as exc:
+                    db.rollback()
+                    await websocket.send_json(
+                        {
+                            "type": "error",
+                            "code": getattr(exc, "code", "ai_error"),
+                            "message": str(getattr(exc, "detail", exc)),
+                        }
+                    )
+                    continue
                 await websocket.send_json({"type": "typing", "on": False})
                 if step.round_completed:
                     await websocket.send_json(
@@ -346,26 +638,25 @@ async def interview_ws(websocket: WebSocket, interview_id: uuid.UUID) -> None:
                             "is_followup": step.question.is_followup,
                         }
                     )
+                elif step.finished:
+                    await websocket.send_json({"type": "finished"})
 
             elif kind == "finish":
                 await websocket.send_json({"type": "typing", "on": True})
-                active_rubric_row = (
-                    db.query(RubricVersion)
-                    .filter(
-                        RubricVersion.college_id == user.college_id,
-                        RubricVersion.version == interview.rubric_version,
-                    )
-                    .one_or_none()
-                ) or active_rubric(db, user.college_id)
+                rubric_row = rubric_for_interview(db, user, interview)
                 try:
                     result = await run_in_threadpool(
-                        finish_interview, db, user, interview, active_rubric_row
+                        finish_interview, db, user, interview, rubric_row
                     )
                     db.commit()
-                except ApiError as exc:
+                except (ApiError, AIOutputError, BudgetExceededError) as exc:
                     db.rollback()
                     await websocket.send_json(
-                        {"type": "error", "code": exc.code, "message": str(exc.detail)}
+                        {
+                            "type": "error",
+                            "code": getattr(exc, "code", "scoring_delayed"),
+                            "message": "Scoring is delayed, not lost. Reopen the interview to retry.",
+                        }
                     )
                     continue
                 await websocket.send_json({"type": "typing", "on": False})
@@ -398,7 +689,21 @@ async def interview_ws(websocket: WebSocket, interview_id: uuid.UUID) -> None:
         db.close()
 
 
-# FastAPI's websocket exceptions cannot use the HTTP error handler; REST probes use this.
+def _record_turn_signals(db, user: User, interview: Interview, signals: dict[str, Any]) -> None:
+    if not is_enabled("INTEGRITY_ENABLED"):
+        return
+    batch = integrity.SignalBatch.from_payload(signals)
+    integrity.record_signals(
+        db,
+        subject_kind="interview",
+        subject_id=interview.id,
+        user=user,
+        batch=batch,
+    )
+    evaluation = integrity.evaluate(db, subject_kind="interview", subject_id=interview.id)
+    integrity.attach_to_interview(db, interview, evaluation)
+
+
 @router.get("/interviews/{interview_id}/ws", include_in_schema=False)
 def ws_probe(interview_id: uuid.UUID) -> JSONResponse:
     return JSONResponse(

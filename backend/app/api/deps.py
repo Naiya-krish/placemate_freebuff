@@ -61,8 +61,10 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
 def require_roles(*roles: Role) -> Callable[..., Any]:
-    def dependency(user: CurrentUser) -> User:
-        if user.role not in {r.value for r in roles}:
+    allowed = frozenset(r.value for r in roles)
+
+    def dependency(user: User = Depends(get_current_user)) -> User:
+        if user.role not in allowed:
             raise ForbiddenError("This area requires a different role")
         return user
 

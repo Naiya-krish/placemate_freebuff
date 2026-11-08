@@ -34,6 +34,8 @@ from app.schemas.auth import (
     TokenResponse,
     UserOut,
 )
+from app.services import consent as consent_service
+from app.services import analytics_events, privacy
 from app.services.defaults import ensure_default_rubric
 
 logger = logging.getLogger(__name__)
@@ -96,6 +98,8 @@ def _issue_tokens(db: DbSession, user: User, response: Response) -> TokenRespons
 def register(
     request: Request, payload: RegisterRequest, db: DbSession, response: Response
 ) -> TokenResponse:
+    if not settings.signup_enabled or settings.kill_switch_signup:
+        raise ApiError(403, "Sign-ups are paused right now. Please try again later.", "signup_closed")
     if not payload.consent_notice:
         raise ApiError(
             422, "Please accept the privacy notice to create an account", "consent_required"
@@ -143,7 +147,12 @@ def register(
             policy_version=settings.policy_version,
         )
     )
+    # Consent ledger (DPDP): one record per purpose, separate grant/revoke times.
+    consent_service.backfill_for_user(db, user)
     ensure_default_rubric(db, college.id)
+    privacy.ensure_legal_documents(db)
+    db.commit()
+    analytics_events.track(db, user, "onboarded", {"branch": user.branch})
     db.commit()
     return _issue_tokens(db, user, response)
 
@@ -174,6 +183,9 @@ def login(
     college_row = db.get(College, user.college_id)
     if college_row is None or not college_row.is_active:
         raise ForbiddenError("This college account is inactive")
+    if consent_service._latest(db, user.id, "service") is None:  # noqa: SLF001 - one-time backfill
+        consent_service.backfill_for_user(db, user)
+        db.commit()
     return _issue_tokens(db, user, response)
 
 
@@ -255,6 +267,42 @@ def complete_onboarding(payload: OnboardingUpdate, user: CurrentUser, db: DbSess
     user.branch = payload.branch.strip()
     user.target_role = payload.target_role.strip()
     user.onboarding_complete = payload.complete
+    if getattr(payload, "locale", None) in {"en", "hi", "bn"}:
+        user.locale = payload.locale
+    if getattr(payload, "interview_language", None) in {"en", "hi", "bn"}:
+        user.interview_language = payload.interview_language
+    if getattr(payload, "track_slug", None):
+        from app.core.flags import is_enabled
+
+        if is_enabled("TRACKS_ENABLED"):
+            try:
+                from app.services.tracks import get_track
+
+                track = get_track(db, user.college_id, payload.track_slug)
+                user.track_id = track.id
+                user.branch_track = track.slug
+            except Exception:  # noqa: BLE001 - an unknown slug is not fatal
+                pass
+    db.commit()
+    analytics_events.track(db, user, "onboarded", {"role": user.role, "branch": user.branch})
+    db.commit()
+    return _user_out(user, db)
+
+
+@router.patch("/preferences", response_model=UserOut)
+def update_preferences(payload: dict, user: CurrentUser, db: DbSession) -> UserOut:
+    """Locale, interview language and notification preferences."""
+    locale = payload.get("locale")
+    language = payload.get("interview_language")
+    if locale in {"en", "hi", "bn"}:
+        user.locale = locale
+    if language in {"en", "hi", "bn"}:
+        user.interview_language = language
+    prefs = payload.get("notifications")
+    if isinstance(prefs, dict):
+        user.notification_prefs = {
+            k: bool(v) for k, v in prefs.items() if k in {"session_reminders", "weekly_summary", "mentor_updates"}
+        }
     db.commit()
     return _user_out(user, db)
 
@@ -272,6 +320,13 @@ def update_consent(payload: ConsentUpdate, user: CurrentUser, db: DbSession) -> 
             granted=payload.share_analytics,
             policy_version=policy,
         )
+    )
+    # The single switch now drives the two independent ledger purposes.
+    consent_service.record(
+        db, user, "college_visibility", payload.share_analytics, version=policy
+    )
+    consent_service.record(
+        db, user, "analytics_sharing", payload.share_analytics, version=policy
     )
     db.commit()
     return _user_out(user, db)

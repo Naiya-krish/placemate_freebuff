@@ -11,7 +11,54 @@ from starlette.requests import Request
 
 from app.core.config import settings
 
-limiter = Limiter(
+
+class FastAPICompatibleLimiter(Limiter):
+    """Limiter whose decorator keeps the wrapped endpoint's real signature.
+
+    ``slowapi`` uses ``functools.wraps``, which copies class-body annotations
+    as *strings*. FastAPI resolves those strings against the wrapper function,
+    so every parameter is mistaken for a query field and the real dependencies
+    (current user, DB session) are silently dropped. Pointing
+    ``__signature__`` at the wrapped function fixes it without patching slowapi.
+    """
+
+    def limit(self, *args, **kwargs):  # type: ignore[no-untyped-def]
+        slowapi_decorator = super().limit(*args, **kwargs)
+
+        def decorator(func):  # type: ignore[no-untyped-def]
+            wrapped = slowapi_decorator(func)
+            import inspect
+            import sys
+            import typing
+
+            module = sys.modules.get(func.__module__)
+            try:
+                hints = typing.get_type_hints(
+                    func,
+                    globalns=vars(module) if module else None,
+                    include_extras=True,
+                )
+            except Exception:  # pragma: no cover - defensive
+                hints = {}
+            original = inspect.signature(func)
+            # Build the signature from CONCRETE annotation objects. Passing the
+            # original signature makes inspect re-evaluate string annotations
+            # lazily, which is exactly what FastAPI then fails to resolve.
+            parameters = [
+                param.replace(annotation=hints.get(name, param.annotation))
+                for name, param in original.parameters.items()
+            ]
+            wrapped.__signature__ = original.replace(  # type: ignore[attr-defined]
+                parameters=parameters,
+                return_annotation=hints.get("return", original.return_annotation),
+            )
+            wrapped.__annotations__ = hints or getattr(func, "__annotations__", {})
+            return wrapped
+
+        return decorator
+
+
+limiter = FastAPICompatibleLimiter(
     key_func=get_remote_address,
     default_limits=[settings.rate_limit_default],
     storage_uri=settings.rate_limit_storage_uri,
