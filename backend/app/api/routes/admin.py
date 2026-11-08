@@ -1,4 +1,4 @@
-"""Admin console: colleges, question bank, rubric versions and usage."""
+﻿"""Admin console: colleges, question bank, rubric versions and usage."""
 
 from __future__ import annotations
 
@@ -71,7 +71,7 @@ def admin_overview(user: AdminUser, db: DbSession) -> AdminOverview:
 
 
 @router.get("/colleges", response_model=list[CollegeOut])
-def list_colleges(db: DbSession) -> list[CollegeOut]:
+def list_colleges(user: AdminUser, db: DbSession) -> list[CollegeOut]:
     counts: dict[uuid.UUID, int] = {
         row[0]: int(row[1])
         for row in db.query(User.college_id, func.count(User.id))
@@ -89,7 +89,7 @@ def list_colleges(db: DbSession) -> list[CollegeOut]:
 
 
 @router.post("/colleges", response_model=CollegeOut, status_code=201)
-def create_college(payload: CollegeCreate, db: DbSession) -> College:
+def create_college(payload: CollegeCreate, user: AdminUser, db: DbSession) -> College:
     code = payload.code.strip().upper()
     if db.query(College).filter(func.upper(College.code) == code).first():
         raise ApiError(409, "A college with that code already exists", "college_exists")
@@ -108,7 +108,7 @@ def create_college(payload: CollegeCreate, db: DbSession) -> College:
 
 
 @router.patch("/colleges/{college_id}", response_model=CollegeOut)
-def update_college(college_id: uuid.UUID, payload: CollegeUpdate, db: DbSession) -> College:
+def update_college(college_id: uuid.UUID, payload: CollegeUpdate, user: AdminUser, db: DbSession) -> College:
     college = db.get(College, college_id)
     if college is None:
         raise NotFoundError("College not found")
@@ -123,7 +123,7 @@ def update_college(college_id: uuid.UUID, payload: CollegeUpdate, db: DbSession)
 
 @router.get("/questions", response_model=list[QuestionOut])
 def list_questions(
-    db: DbSession, role: str | None = None, topic: str | None = None
+    user: AdminUser, db: DbSession, role: str | None = None, topic: str | None = None
 ) -> list[QuestionBank]:
     query = db.query(QuestionBank)
     if role:
@@ -134,7 +134,7 @@ def list_questions(
 
 
 @router.post("/questions", response_model=QuestionOut, status_code=201)
-def create_question(payload: QuestionCreate, repo: Repo, db: DbSession) -> QuestionBank:
+def create_question(payload: QuestionCreate, user: AdminUser, repo: Repo, db: DbSession) -> QuestionBank:
     question = QuestionBank(
         college_id=None if payload.is_global else repo.college_id,
         role=payload.role,
@@ -153,7 +153,7 @@ def create_question(payload: QuestionCreate, repo: Repo, db: DbSession) -> Quest
 
 @router.patch("/questions/{question_id}", response_model=QuestionOut)
 def update_question(
-    question_id: uuid.UUID, payload: QuestionUpdate, repo: Repo, db: DbSession
+    question_id: uuid.UUID, payload: QuestionUpdate, user: AdminUser, repo: Repo, db: DbSession
 ) -> QuestionBank:
     question = repo.get_or_404(QuestionBank, question_id, "Question not found")
     for field in (
@@ -176,7 +176,7 @@ def update_question(
 
 
 @router.delete("/questions/{question_id}", status_code=204)
-def delete_question(question_id: uuid.UUID, repo: Repo, db: DbSession) -> Response:
+def delete_question(question_id: uuid.UUID, user: AdminUser, repo: Repo, db: DbSession) -> Response:
     question = repo.get_or_404(QuestionBank, question_id, "Question not found")
     question.is_active = False
     db.commit()
@@ -184,12 +184,12 @@ def delete_question(question_id: uuid.UUID, repo: Repo, db: DbSession) -> Respon
 
 
 @router.get("/rubrics", response_model=list[RubricOut])
-def list_rubrics(repo: Repo) -> list[RubricVersion]:
+def list_rubrics(user: AdminUser, repo: Repo) -> list[RubricVersion]:
     return repo.query(RubricVersion).order_by(RubricVersion.created_at.desc()).all()
 
 
 @router.post("/rubrics", response_model=RubricOut, status_code=201)
-def create_rubric(payload: RubricCreate, repo: Repo, db: DbSession) -> RubricVersion:
+def create_rubric(payload: RubricCreate, user: AdminUser, repo: Repo, db: DbSession) -> RubricVersion:
     keys = [c.key for c in payload.criteria]
     if len(keys) != len(set(keys)):
         raise ApiError(422, "Rubric criterion keys must be unique", "invalid_rubric")
@@ -214,7 +214,7 @@ def create_rubric(payload: RubricCreate, repo: Repo, db: DbSession) -> RubricVer
 
 
 @router.post("/rubrics/{rubric_id}/activate", response_model=RubricOut)
-def activate_rubric(rubric_id: uuid.UUID, repo: Repo, db: DbSession) -> RubricVersion:
+def activate_rubric(rubric_id: uuid.UUID, user: AdminUser, repo: Repo, db: DbSession) -> RubricVersion:
     rubric = repo.get_or_404(RubricVersion, rubric_id, "Rubric not found")
     repo.query(RubricVersion).update({"is_active": False})
     rubric.is_active = True
@@ -227,7 +227,7 @@ def activate_rubric(rubric_id: uuid.UUID, repo: Repo, db: DbSession) -> RubricVe
 # Content gate, calibration and console settings (launch L6)
 # --------------------------------------------------------------------------- #
 @router.get("/content-gate")
-def content_gate(repo: Repo, db: DbSession) -> dict:
+def content_gate(user: AdminUser, repo: Repo, db: DbSession) -> dict:
     """Every placeholder question, resource or role profile still unreviewed."""
     from app.services.seeding import placeholder_question_report
 
@@ -290,7 +290,7 @@ def review_content(payload: dict, repo: Repo, db: DbSession, user: AdminUser) ->
 
 
 @router.get("/calibration-sets")
-def calibration_sets(repo: Repo, db: DbSession) -> list[dict]:
+def calibration_sets(user: AdminUser, repo: Repo, db: DbSession) -> list[dict]:
     from app.models.human import MentorCalibrationSet
 
     rows = repo.query(MentorCalibrationSet).order_by(MentorCalibrationSet.created_at.desc()).all()
@@ -308,7 +308,7 @@ def calibration_sets(repo: Repo, db: DbSession) -> list[dict]:
 
 
 @router.post("/calibration-sets", status_code=201)
-def create_calibration_set(payload: dict, repo: Repo, db: DbSession) -> dict:
+def create_calibration_set(payload: dict, user: AdminUser, repo: Repo, db: DbSession) -> dict:
     from app.models.human import MentorCalibrationSet
 
     row = MentorCalibrationSet(
@@ -324,7 +324,7 @@ def create_calibration_set(payload: dict, repo: Repo, db: DbSession) -> dict:
 
 
 @router.get("/settings")
-def read_settings(repo: Repo, db: DbSession) -> list[dict]:
+def read_settings(user: AdminUser, repo: Repo, db: DbSession) -> list[dict]:
     from app.models.compliance import SystemSetting
 
     rows = (
@@ -359,7 +359,7 @@ def write_setting(key: str, payload: dict, repo: Repo, db: DbSession, user: Admi
 
 
 @router.get("/review-queues")
-def review_queues(repo: Repo, db: DbSession) -> dict:
+def review_queues(user: AdminUser, repo: Repo, db: DbSession) -> dict:
     """Human review queues: disagreements, disputes, integrity and conduct."""
     from sqlalchemy import func
 
