@@ -117,6 +117,7 @@ class RoadmapGenerate(BaseModel):
 
 class RoadmapTaskOut(ORMModel):
     id: uuid.UUID
+    college_id: uuid.UUID | None = None
     ord: int
     phase: str
     kind: str
@@ -155,6 +156,7 @@ class TaskAction(BaseModel):
 class MentorProfileOut(ORMModel):
     id: uuid.UUID
     user_id: uuid.UUID
+    college_id: uuid.UUID | None = None
     kind: str
     headline: str
     languages: list[str]
@@ -194,6 +196,7 @@ class ReviewRequestCreate(BaseModel):
 
 class ReviewRequestOut(ORMModel):
     id: uuid.UUID
+    college_id: uuid.UUID | None = None
     interview_id: uuid.UUID
     student_id: uuid.UUID
     reason: str
@@ -230,7 +233,7 @@ class BlindScoreSubmit(BaseModel):
 
 class RevealOut(BaseModel):
     ai: dict[str, Any]
-    human: dict[str, Any]
+    human: list[dict[str, Any]]
     disagreement: bool
 
 
@@ -259,6 +262,7 @@ class PeerMatch(BaseModel):
 
 class PeerOut(ORMModel):
     id: uuid.UUID
+    college_id: uuid.UUID | None = None
     host_id: uuid.UUID
     partner_id: uuid.UUID | None
     status: str
@@ -285,6 +289,7 @@ class SlotCreate(BaseModel):
 
 class SlotOut(ORMModel):
     id: uuid.UUID
+    college_id: uuid.UUID | None = None
     mentor_id: uuid.UUID
     starts_at: datetime
     ends_at: datetime
@@ -302,6 +307,7 @@ class BookingCreate(BaseModel):
 
 class BookingOut(ORMModel):
     id: uuid.UUID
+    college_id: uuid.UUID | None = None
     slot_id: uuid.UUID
     student_id: uuid.UUID
     mentor_id: uuid.UUID

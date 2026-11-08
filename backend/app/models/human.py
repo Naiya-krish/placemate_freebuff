@@ -102,8 +102,9 @@ class ReviewRequest(Base, TenantMixin, TimestampMixin):
     __tablename__ = "review_requests"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    interview_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("interviews.id", ondelete="CASCADE"), index=True, nullable=False
+    # Nullable: a peer round has no AI interview row behind it.
+    interview_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("interviews.id", ondelete="CASCADE"), index=True
     )
     student_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
@@ -136,9 +137,11 @@ class HumanScore(Base, TenantMixin, TimestampMixin):
     __tablename__ = "human_scores"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    interview_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("interviews.id", ondelete="CASCADE"), index=True, nullable=False
+    # Nullable: peer rounds reference a PeerRound instead of an AI interview.
+    interview_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("interviews.id", ondelete="CASCADE"), index=True
     )
+    subject_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
     review_request_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("review_requests.id", ondelete="SET NULL"), index=True
     )

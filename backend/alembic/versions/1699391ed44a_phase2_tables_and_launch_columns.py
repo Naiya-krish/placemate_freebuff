@@ -1,8 +1,8 @@
 ﻿"""phase2 tables and launch columns
 
-Revision ID: e32b3931cc39
+Revision ID: 1699391ed44a
 Revises: 2b2b007d43cc
-Create Date: 2026-11-08 01:08:10.368193
+Create Date: 2026-11-08 14:23:43.238430
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = 'e32b3931cc39'
+revision: str = '1699391ed44a'
 down_revision: str | None = '2b2b007d43cc'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
@@ -1020,7 +1020,7 @@ def upgrade() -> None:
 
     op.create_table('review_requests',
     sa.Column('id', sa.Uuid(), nullable=False),
-    sa.Column('interview_id', sa.Uuid(), nullable=False),
+    sa.Column('interview_id', sa.Uuid(), nullable=True),
     sa.Column('student_id', sa.Uuid(), nullable=False),
     sa.Column('reason', sa.String(length=20), nullable=False),
     sa.Column('status', sa.String(length=20), nullable=False),
@@ -1161,7 +1161,8 @@ def upgrade() -> None:
 
     op.create_table('human_scores',
     sa.Column('id', sa.Uuid(), nullable=False),
-    sa.Column('interview_id', sa.Uuid(), nullable=False),
+    sa.Column('interview_id', sa.Uuid(), nullable=True),
+    sa.Column('subject_id', sa.Uuid(), nullable=True),
     sa.Column('review_request_id', sa.Uuid(), nullable=True),
     sa.Column('student_id', sa.Uuid(), nullable=False),
     sa.Column('rater_id', sa.Uuid(), nullable=True),
@@ -1189,6 +1190,7 @@ def upgrade() -> None:
         batch_op.create_index(batch_op.f('ix_human_scores_interview_id'), ['interview_id'], unique=False)
         batch_op.create_index(batch_op.f('ix_human_scores_review_request_id'), ['review_request_id'], unique=False)
         batch_op.create_index(batch_op.f('ix_human_scores_student_id'), ['student_id'], unique=False)
+        batch_op.create_index(batch_op.f('ix_human_scores_subject_id'), ['subject_id'], unique=False)
 
     op.create_table('integrity_signals',
     sa.Column('id', sa.Uuid(), nullable=False),
@@ -1252,7 +1254,7 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column('delivery_metrics', sa.JSON().with_variant(postgresql.JSONB(astext_type=sa.Text()), 'postgresql'), nullable=False))
         batch_op.create_index(batch_op.f('ix_interview_turns_idempotency_key'), ['idempotency_key'], unique=False)
         batch_op.create_index(batch_op.f('ix_interview_turns_question_id'), ['question_id'], unique=False)
-        batch_op.create_foreign_key('fk_questions_question_idSET NULL', 'questions', ['question_id'], ['id'], ondelete='SET NULL')
+        batch_op.create_foreign_key('fk_questions_question_id', 'questions', ['question_id'], ['id'], ondelete='SET NULL')
 
     with op.batch_alter_table('interviews', schema=None) as batch_op:
         batch_op.add_column(sa.Column('mode', sa.String(length=10), nullable=False))
@@ -1281,7 +1283,7 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column('language', sa.String(length=8), nullable=False))
         batch_op.add_column(sa.Column('is_ai_generated', sa.Boolean(), nullable=False))
         batch_op.create_index(batch_op.f('ix_questions_status'), ['status'], unique=False)
-        batch_op.create_foreign_key('fk_users_reviewed_bySET NULL', 'users', ['reviewed_by'], ['id'], ondelete='SET NULL')
+        batch_op.create_foreign_key('fk_users_reviewed_by', 'users', ['reviewed_by'], ['id'], ondelete='SET NULL')
 
     with op.batch_alter_table('resume_analyses', schema=None) as batch_op:
         batch_op.add_column(sa.Column('rubric_version', sa.String(length=32), nullable=False))
@@ -1296,7 +1298,7 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column('parsed_edited', sa.Boolean(), nullable=False))
         batch_op.add_column(sa.Column('language', sa.String(length=8), nullable=False))
         batch_op.add_column(sa.Column('layout_warnings', sa.JSON().with_variant(postgresql.JSONB(astext_type=sa.Text()), 'postgresql'), nullable=False))
-        batch_op.create_foreign_key('fk_resumes_parent_resume_idSET NULL', 'resumes', ['parent_resume_id'], ['id'], ondelete='SET NULL')
+        batch_op.create_foreign_key('fk_resumes_parent_resume_id', 'resumes', ['parent_resume_id'], ['id'], ondelete='SET NULL')
 
     with op.batch_alter_table('rubric_versions', schema=None) as batch_op:
         batch_op.add_column(sa.Column('track_slug', sa.String(length=60), nullable=True))
@@ -1322,7 +1324,7 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column('is_mentor_verified', sa.Boolean(), nullable=False))
         batch_op.add_column(sa.Column('study_arm', sa.String(length=20), nullable=False))
         batch_op.add_column(sa.Column('notification_prefs', sa.JSON().with_variant(postgresql.JSONB(astext_type=sa.Text()), 'postgresql'), nullable=False))
-        batch_op.create_foreign_key('fk_tracks_track_idSET NULL', 'tracks', ['track_id'], ['id'], ondelete='SET NULL')
+        batch_op.create_foreign_key('fk_tracks_track_id', 'tracks', ['track_id'], ['id'], ondelete='SET NULL')
 
     # ### end Alembic commands ###
 
@@ -1333,7 +1335,7 @@ def downgrade() -> None:
         # WARNING: constraint name is None; this directive will fail as
         # rendered.  Add a name, or use a naming convention; see
         # https://alembic.sqlalchemy.org/en/latest/naming.html
-        batch_op.drop_constraint('if_exists', type_='foreignkey') if False else None
+        batch_op.drop_constraint('fk_users_track', type_='foreignkey')
         batch_op.drop_column('notification_prefs')
         batch_op.drop_column('study_arm')
         batch_op.drop_column('is_mentor_verified')
@@ -1362,7 +1364,7 @@ def downgrade() -> None:
         # WARNING: constraint name is None; this directive will fail as
         # rendered.  Add a name, or use a naming convention; see
         # https://alembic.sqlalchemy.org/en/latest/naming.html
-        batch_op.drop_constraint('if_exists', type_='foreignkey') if False else None
+        batch_op.drop_constraint('fk_interview_turns_question', type_='foreignkey')
         batch_op.drop_column('layout_warnings')
         batch_op.drop_column('language')
         batch_op.drop_column('parsed_edited')
@@ -1380,7 +1382,7 @@ def downgrade() -> None:
         # WARNING: constraint name is None; this directive will fail as
         # rendered.  Add a name, or use a naming convention; see
         # https://alembic.sqlalchemy.org/en/latest/naming.html
-        batch_op.drop_constraint('if_exists', type_='foreignkey') if False else None
+        batch_op.drop_constraint('fk_questions_reviewed_by', type_='foreignkey')
         batch_op.drop_index(batch_op.f('ix_questions_status'))
         batch_op.drop_column('is_ai_generated')
         batch_op.drop_column('language')
@@ -1412,7 +1414,7 @@ def downgrade() -> None:
         # WARNING: constraint name is None; this directive will fail as
         # rendered.  Add a name, or use a naming convention; see
         # https://alembic.sqlalchemy.org/en/latest/naming.html
-        batch_op.drop_constraint('if_exists', type_='foreignkey') if False else None
+        batch_op.drop_constraint('fk_resumes_parent', type_='foreignkey')
         batch_op.drop_index(batch_op.f('ix_interview_turns_question_id'))
         batch_op.drop_index(batch_op.f('ix_interview_turns_idempotency_key'))
         batch_op.drop_column('delivery_metrics')
@@ -1442,6 +1444,7 @@ def downgrade() -> None:
 
     op.drop_table('integrity_signals')
     with op.batch_alter_table('human_scores', schema=None) as batch_op:
+        batch_op.drop_index(batch_op.f('ix_human_scores_subject_id'))
         batch_op.drop_index(batch_op.f('ix_human_scores_student_id'))
         batch_op.drop_index(batch_op.f('ix_human_scores_review_request_id'))
         batch_op.drop_index(batch_op.f('ix_human_scores_interview_id'))

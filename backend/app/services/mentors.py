@@ -471,10 +471,11 @@ def _store_human(
     source: str,
     counts: bool,
     source_flag: bool,
+    subject_id: uuid.UUID | None = None,
 ) -> HumanScore:
     from app.models.enums import HumanScoreSource
 
-    interview = db.get(Interview, request.interview_id)
+    interview = db.get(Interview, request.interview_id) if request.interview_id else None
     rubric_version = interview.rubric_version if interview else "v2"
     rubric = _rubric_criteria(db, request.college_id, interview)
     weights = rubric_weights(rubric)
@@ -503,6 +504,7 @@ def _store_human(
     row = HumanScore(
         college_id=request.college_id,
         interview_id=request.interview_id,
+        subject_id=subject_id,
         review_request_id=request.id,
         student_id=request.student_id,
         rater_id=mentor.id if mentor else None,
@@ -784,7 +786,7 @@ def peer_human_score(db: Session, round_row: PeerRound, rater: User, ratings: li
     target = round_row.partner_id if rater.id == round_row.host_id else round_row.host_id
     review = ReviewRequest(
         college_id=round_row.college_id,
-        interview_id=round_row.interview_id or round_row.id,
+        interview_id=round_row.interview_id,
         student_id=target or rater.id,
         reason="peer",
         status=ReviewRequestStatus.SUBMITTED.value,
@@ -802,6 +804,7 @@ def peer_human_score(db: Session, round_row: PeerRound, rater: User, ratings: li
         source="peer",
         counts=False,
         source_flag=False,
+        subject_id=round_row.id,
     )
 
 
