@@ -6,15 +6,23 @@ import { useTranslations } from "next-intl";
 import { useQuery } from "@tanstack/react-query";
 import {
   BarChart3,
+  CalendarClock,
+  ClipboardCheck,
   FileText,
+  GraduationCap,
   LayoutDashboard,
   LogOut,
+  Map,
   MessagesSquare,
   Settings,
   ShieldCheck,
   Sparkles,
+  Users,
+  UsersRound,
+  Waypoints,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { useFlags } from "@/lib/flags";
 import { Brand, BrandMark } from "@/components/brand";
 import { CommandPalette } from "@/components/command-palette";
 import { LocaleSwitcher } from "@/components/locale-switcher";
@@ -28,31 +36,68 @@ interface NavItem {
   label: string;
   href: string;
   icon: LucideIcon;
+  mobile?: boolean;
 }
 
 export function AppShell({ user, children }: { user: User; children: React.ReactNode }) {
   const t = useTranslations("nav");
   const pathname = usePathname();
   const router = useRouter();
+  const flags = useFlags((state) => state.config?.flags);
+  const on = (name: string) => Boolean(flags?.[name]);
+
+  const studentNav: NavItem[] = [
+    { label: t("overview"), href: "/dashboard", icon: LayoutDashboard, mobile: true },
+    { label: t("resume"), href: "/dashboard/resume", icon: FileText, mobile: true },
+    { label: t("interviews"), href: "/dashboard/interviews", icon: MessagesSquare, mobile: true },
+    ...(on("ROADMAP_ENABLED")
+      ? [{ label: t("roadmap"), href: "/dashboard/roadmap", icon: Map }]
+      : []),
+    ...(on("TRACKS_ENABLED")
+      ? [{ label: t("tracks"), href: "/dashboard/tracks", icon: Waypoints }]
+      : []),
+    ...(on("HUMAN_MOCK_ENABLED")
+      ? [{ label: t("review"), href: "/dashboard/reviews", icon: GraduationCap }]
+      : []),
+    ...(on("PEER_ROUNDS_ENABLED")
+      ? [{ label: t("peer"), href: "/dashboard/peer", icon: Users }]
+      : []),
+    ...(on("LIVE_SESSIONS_ENABLED")
+      ? [{ label: t("sessions"), href: "/dashboard/sessions", icon: CalendarClock }]
+      : []),
+    ...(on("APTITUDE_ENABLED") || on("CODING_TESTS_ENABLED")
+      ? [{ label: t("tests"), href: "/dashboard/tests", icon: ClipboardCheck }]
+      : []),
+    ...(on("GD_ENABLED")
+      ? [{ label: t("discussion"), href: "/dashboard/discussion", icon: UsersRound }]
+      : []),
+    { label: t("privacy"), href: "/settings/privacy", icon: ShieldCheck },
+    { label: t("settings"), href: "/settings", icon: Settings, mobile: true },
+  ];
+
+  const mentorNav: NavItem[] = [
+    ...(on("MENTOR_REVIEW_ENABLED")
+      ? [{ label: t("mentor"), href: "/mentor", icon: GraduationCap, mobile: true }]
+      : []),
+    { label: t("settings"), href: "/settings", icon: Settings, mobile: true },
+  ];
 
   const nav: NavItem[] =
     user.role === "student"
-      ? [
-          { label: t("overview"), href: "/dashboard", icon: LayoutDashboard },
-          { label: t("resume"), href: "/dashboard/resume", icon: FileText },
-          { label: t("interviews"), href: "/dashboard/interviews", icon: MessagesSquare },
-          { label: t("settings"), href: "/settings", icon: Settings },
-        ]
-      : user.role === "officer"
-        ? [
-            { label: t("analytics"), href: "/officer", icon: BarChart3 },
-            { label: t("settings"), href: "/settings", icon: Settings },
-          ]
-        : [
-            { label: t("admin"), href: "/admin", icon: ShieldCheck },
-            { label: t("analytics"), href: "/officer", icon: BarChart3 },
-            { label: t("settings"), href: "/settings", icon: Settings },
-          ];
+      ? studentNav
+      : user.role === "mentor" || user.role === "faculty"
+        ? mentorNav
+        : user.role === "officer"
+          ? [
+              { label: t("analytics"), href: "/officer", icon: BarChart3, mobile: true },
+              { label: t("settings"), href: "/settings", icon: Settings, mobile: true },
+            ]
+          : [
+              { label: t("admin"), href: "/admin", icon: ShieldCheck, mobile: true },
+              { label: t("analytics"), href: "/officer", icon: BarChart3, mobile: true },
+              { label: t("settings"), href: "/settings", icon: Settings, mobile: true },
+            ];
+  const mobileNav = nav.filter((item) => item.mobile).slice(0, 5);
 
   const usageQuery = useQuery<Usage>({
     queryKey: ["usage"],
@@ -68,7 +113,21 @@ export function AppShell({ user, children }: { user: User; children: React.React
   }
 
   const roleLabel =
-    user.role === "officer" ? "Placement officer" : user.role === "admin" ? "Admin" : "Student";
+    user.role === "officer"
+      ? "Placement officer"
+      : user.role === "admin"
+        ? "Admin"
+        : user.role === "mentor" || user.role === "faculty"
+          ? "Mentor"
+          : "Student";
+  const homeHref =
+    user.role === "student"
+      ? "/dashboard"
+      : user.role === "admin"
+        ? "/admin"
+        : user.role === "mentor" || user.role === "faculty"
+          ? "/mentor"
+          : "/officer";
 
   return (
     <div className="min-h-dvh bg-bg">
@@ -81,11 +140,7 @@ export function AppShell({ user, children }: { user: User; children: React.React
 
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-border/70 bg-surface/50 px-4 py-5 backdrop-blur-xl lg:flex">
         <div className="px-1.5">
-          <Brand
-            href={
-              user.role === "student" ? "/dashboard" : user.role === "admin" ? "/admin" : "/officer"
-            }
-          />
+          <Brand href={homeHref} />
         </div>
         <div className="mt-5 rounded-xl border border-border/80 bg-card/70 p-3">
           <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted">
@@ -165,11 +220,7 @@ export function AppShell({ user, children }: { user: User; children: React.React
 
       <header className="sticky top-0 z-30 border-b border-border/70 bg-bg/85 backdrop-blur-xl lg:hidden">
         <div className="flex h-14 items-center justify-between px-4">
-          <Link
-            href={
-              user.role === "student" ? "/dashboard" : user.role === "admin" ? "/admin" : "/officer"
-            }
-          >
+          <Link href={homeHref}>
             <span className="flex items-center gap-2">
               <BrandMark className="size-8" />
               <span className="font-display text-base font-semibold">
@@ -205,7 +256,7 @@ export function AppShell({ user, children }: { user: User; children: React.React
         aria-label="Mobile navigation"
       >
         <div className="mx-auto flex max-w-md items-stretch justify-around">
-          {nav.map((item) => {
+          {mobileNav.map((item) => {
             const active =
               item.href === "/dashboard"
                 ? pathname === "/dashboard"

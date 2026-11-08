@@ -6,9 +6,15 @@ import { useTransition } from "react";
 import { Languages } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+/**
+ * Adding a language is a messages JSON change plus one line here. The backend
+ * accepts the same codes in `GET /languages` and in the interview language
+ * selector; the rubric, scale and output schema never change with language.
+ */
 const LOCALES = [
   { code: "en", label: "EN", name: "English" },
   { code: "hi", label: "हिं", name: "हिन्दी" },
+  { code: "bn", label: "বাং", name: "বাংলা" },
 ];
 
 export function LocaleSwitcher({ className }: { className?: string }) {
@@ -18,6 +24,13 @@ export function LocaleSwitcher({ className }: { className?: string }) {
 
   function change(code: string) {
     document.cookie = `placemate_locale=${code}; path=/; max-age=31536000; samesite=lax`;
+    // Best effort: persist on the account too, so the choice follows the user.
+    void fetch("/api/v1/auth/preferences", {
+      method: "PATCH",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ locale: code }),
+    }).catch(() => undefined);
     startTransition(() => router.refresh());
   }
 
@@ -39,6 +52,7 @@ export function LocaleSwitcher({ className }: { className?: string }) {
           onClick={() => change(item.code)}
           aria-pressed={locale === item.code}
           title={item.name}
+          lang={item.code}
           className={cn(
             "rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors",
             locale === item.code ? "bg-card text-fg shadow-sm" : "text-muted hover:text-fg",

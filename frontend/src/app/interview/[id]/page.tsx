@@ -25,6 +25,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { WS_URL, api } from "@/lib/api";
 import { useAuthStore } from "@/lib/auth-store";
+import { useFlag } from "@/lib/flags";
+import { VoiceRecorder } from "@/components/phase2/voice-recorder";
 import { useRequireAuth } from "@/hooks/use-session";
 import type { InterviewDetail, Rubric } from "@/lib/types";
 import { cn, formatDuration, roundLabel } from "@/lib/utils";
@@ -58,6 +60,13 @@ export default function InterviewRoomPage() {
   const router = useRouter();
   const { ready } = useRequireAuth(["student"]);
   const token = useAuthStore((state) => state.accessToken);
+  const integrityOn = useFlag("INTEGRITY_ENABLED");
+  const voiceOn = useFlag("VOICE_ENABLED");
+  const interviewLanguage = (useAuthStore((state) => state.user?.interview_language) ?? "en") as
+    | "en"
+    | "hi"
+    | "bn";
+  const [useVoice, setUseVoice] = useState(false);
   const [chat, setChat] = useState<ChatTurn[]>([]);
   const [answer, setAnswer] = useState("");
   const [status, setStatus] = useState<"connecting" | "live" | "closed">("connecting");
@@ -78,6 +87,43 @@ export default function InterviewRoomPage() {
   const scoredRef = useRef(false);
   const initialized = useRef(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const answerStartedAt = useRef<number>(Date.now());
+  // Integrity METADATA only. No clipboard text, no key contents, no capture.
+  const signalRef = useRef({
+    tab_hidden_count: 0,
+    tab_hidden_seconds: 0,
+    paste_count: 0,
+    paste_chars: 0,
+    chars_typed: 0,
+    first_key_at: 0,
+    hidden_at: 0,
+  });
+
+  useEffect(() => {
+    if (!integrityOn) return;
+    const onVisibility = () => {
+      const state = signalRef.current;
+      if (document.hidden) {
+        state.hidden_at = Date.now();
+        state.tab_hidden_count += 1;
+      } else if (state.hidden_at) {
+        state.tab_hidden_seconds += Math.round((Date.now() - state.hidden_at) / 1000);
+        state.hidden_at = 0;
+      }
+    };
+    const onPaste = (event: ClipboardEvent) => {
+      signalRef.current.paste_count += 1;
+      // Only the LENGTH of the pasted text is read, never its value.
+      signalRef.current.paste_chars +=
+        event.clipboardData?.getData("text")?.length ?? 0;
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    document.addEventListener("paste", onPaste);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      document.removeEventListener("paste", onPaste);
+    };
+  }, [integrityOn]);
 
   const detailQuery = useQuery<InterviewDetail>({
     queryKey: ["interview", id],
@@ -213,7 +259,19 @@ export default function InterviewRoomPage() {
     event.preventDefault();
     const text = answer.trim();
     if (!text || !wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
-    wsRef.current.send(JSON.stringify({ type: "answer", content: text }));
+    // Integrity metadata only: counts and durations, never clipboard contents.
+    // The server drops these unless INTEGRITY_ENABLED is on.
+    wsRef.current.send(
+      JSON.stringify({
+        type: "answer",
+        content: text,
+        idempotency_key: crypto.randomUUID(),
+        answer_seconds: answerStartedAt.current
+          ? Math.round((Date.now() - answerStartedAt.current) / 1000)
+          : 0,
+        signals: integritySnapshot(),
+      }),
+    );
     setChat((current) => [
       ...current,
       { speaker: "candidate", content: text, round: currentRound },
@@ -221,6 +279,22 @@ export default function InterviewRoomPage() {
     setAnswer("");
     setIsSending(true);
     setTyping(true);
+  }
+
+  function integritySnapshot(): Record<string, number | boolean> {
+    const current = signalRef.current;
+    return {
+      tab_hidden_count: current.tab_hidden_count,
+      tab_hidden_seconds: current.tab_hidden_seconds,
+      paste_count: current.paste_count,
+      paste_chars: current.paste_chars,
+      chars_typed: current.chars_typed,
+      final_length: answer.trim().length,
+      time_to_first_key: current.first_key_at ? Math.round((current.first_key_at - answerStartedAt.current) / 1000) : 0,
+      is_mobile: /Mobi|Android/i.test(
+        typeof navigator === "undefined" ? "" : navigator.userAgent,
+      ),
+    };
   }
 
   function requestHint() {
@@ -421,12 +495,44 @@ export default function InterviewRoomPage() {
                 <label htmlFor="answer" className="sr-only">
                   {t("listen")}
                 </label>
+                {voiceOn ? (
+                  <div className="flex items-center justify-end">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setUseVoice((value) => !value)}
+                      aria-pressed={useVoice}
+                    >
+                      {useVoice ? "Use text" : "Use voice"}
+                    </Button>
+                  </div>
+                ) : null}
+                {voiceOn && useVoice ? (
+                  <VoiceRecorder
+                    language={interviewLanguage}
+                    onTranscript={(_transcript, edited) => setAnswer(edited.slice(0, 4000))}
+                    onFallback={() => setUseVoice(false)}
+                  />
+                ) : null}
                 <textarea
                   id="answer"
                   data-testid="answer-input"
                   value={answer}
                   onChange={(event) => setAnswer(event.target.value.slice(0, 4000))}
+                  onFocus={() => {
+                    if (!answerStartedAt.current) answerStartedAt.current = Date.now();
+                  }}
                   onKeyDown={(event) => {
+                    if (!signalRef.current.first_key_at) {
+                      signalRef.current.first_key_at = Date.now();
+                      answerStartedAt.current = Date.now();
+                    }
+                    if (!integrityOn) {
+                      /* typing counts are collected only when the flag is on */
+                    } else {
+                      signalRef.current.chars_typed += 1;
+                    }
                     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
                       sendAnswer(event);
                     }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -22,9 +23,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { api } from "@/lib/api";
+import { api, phase2Api, submitDispute } from "@/lib/api";
 import { useRequireAuth } from "@/hooks/use-session";
-import type { Feedback } from "@/lib/types";
+import type { Feedback, IntegritySummary } from "@/lib/types";
+import { useFlag } from "@/lib/flags";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { cn, roundLabel, scoreTone } from "@/lib/utils";
 
 function answerSignal(content: string): "strong" | "thin" | "neutral" {
@@ -155,6 +158,8 @@ export default function FeedbackPage() {
                 </Button>
               </div>
             </div>
+
+            <ReportExtras feedback={data} interviewId={id} />
 
             <div className="grid gap-4 lg:grid-cols-2">
               <Card className="flex max-h-[calc(100dvh-14rem)] flex-col">
@@ -317,6 +322,159 @@ export default function FeedbackPage() {
           </>
         )}
       </main>
+    </div>
+  );
+}
+
+/**
+ * Everything the launch track adds to a report: the mandatory disclaimer, the
+ * integrity note (metadata only, never a score change), the blind human review
+ * when one exists, and a dispute action that opens a human queue item.
+ */
+function ReportExtras({ feedback, interviewId }: { feedback: Feedback; interviewId: string }) {
+  const t = useTranslations("phase2");
+  const integrityEnabled = useFlag("INTEGRITY_ENABLED");
+  const humanMock = useFlag("HUMAN_MOCK_ENABLED");
+  const queryClient = useQueryClient();
+  const [reason, setReason] = useState("");
+  const [open, setOpen] = useState(false);
+
+  const integrityQuery = useQuery<IntegritySummary>({
+    queryKey: ["integrity", interviewId],
+    queryFn: () => phase2Api.integrityInterview(interviewId),
+    enabled: integrityEnabled,
+    retry: false,
+  });
+
+  const dispute = useMutation({
+    mutationFn: () => submitDispute(interviewId, reason),
+    onSuccess: () => {
+      setReason("");
+      setOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ["feedback", interviewId] });
+    },
+  });
+
+  const review = useMutation({
+    mutationFn: () => phase2Api.requestReview(interviewId, true),
+  });
+
+  return (
+    <div className="mb-4 space-y-3">
+      <p className="rounded-xl border border-border/70 bg-surface/40 px-3 py-2 text-[11px] text-muted">
+        <Sparkles className="mr-1 inline size-3 text-accent" aria-hidden />
+        {t("disclaimer")} ·{" "}
+        <span className="font-medium text-fg">
+          {feedback.scoring_status === "scored" ? "Scored" : feedback.scoring_status}
+        </span>
+      </p>
+
+      {integrityEnabled && integrityQuery.data ? (
+        <div
+          className={cn(
+            "rounded-xl border px-3 py-2 text-[11px]",
+            integrityQuery.data.level === "clean"
+              ? "border-success/25 bg-success/5 text-success"
+              : "border-warning/30 bg-warning/10 text-warning",
+          )}
+        >
+          <p className="font-semibold">
+            Integrity: {integrityQuery.data.level.replace("_", " ")}
+          </p>
+          <p className="mt-1 text-muted">{integrityQuery.data.message}</p>
+          {integrityQuery.data.level !== "clean" && !integrityQuery.data.contested ? (
+            <ContestButton interviewId={interviewId} />
+          ) : null}
+        </div>
+      ) : null}
+
+      {feedback.human_review?.length ? (
+        <div className="rounded-xl border border-accent/30 bg-accent/5 p-3">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+            Mentor-reviewed (blind)
+          </p>
+          {feedback.human_review.map((entry, index) => (
+            <div key={index} className="mt-1">
+              <p className="font-display text-lg font-semibold">{entry.overall ?? "—"}</p>
+              <p className="text-[11px] text-muted">{entry.comments}</p>
+            </div>
+          ))}
+          <p className="mt-1 text-[10px] text-muted">
+            Human scores are stored separately and never overwrite the AI score.
+          </p>
+        </div>
+      ) : null}
+
+      <div className="flex flex-wrap items-center gap-2">
+        {humanMock ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            loading={review.isPending}
+            onClick={() => review.mutate()}
+          >
+            Request mentor review
+          </Button>
+        ) : null}
+        <Button size="sm" variant="ghost" onClick={() => setOpen((value) => !value)}>
+          Dispute this score
+        </Button>
+      </div>
+
+      {open ? (
+        <div className="rounded-xl border border-border bg-surface/40 p-3">
+          <textarea
+            value={reason}
+            onChange={(event) => setReason(event.target.value.slice(0, 2000))}
+            rows={3}
+            placeholder="Explain which part of the score looks wrong. Quote your answer if it helps."
+            className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs"
+          />
+          <Button
+            size="sm"
+            className="mt-2"
+            disabled={reason.trim().length < 3}
+            loading={dispute.isPending}
+            onClick={() => dispute.mutate()}
+          >
+            Send to review
+          </Button>
+          {dispute.isSuccess ? (
+            <p className="mt-1 text-[11px] text-success">Sent. A reviewer will look at it.</p>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function ContestButton({ interviewId }: { interviewId: string }) {
+  const t = useTranslations("phase2.tests");
+  const [value, setValue] = useState("");
+  const [sent, setSent] = useState(false);
+  const send = useMutation({
+    mutationFn: () => phase2Api.contestIntegrity(interviewId, value),
+    onSuccess: () => setSent(true),
+  });
+
+  return (
+    <div className="mt-2 space-y-1">
+      <input
+        value={value}
+        onChange={(event) => setValue(event.target.value.slice(0, 2000))}
+        placeholder={t("contest")}
+        className="w-full rounded-lg border border-border bg-card px-2 py-1 text-[11px]"
+      />
+      <Button
+        size="sm"
+        variant="ghost"
+        disabled={value.trim().length < 3}
+        loading={send.isPending}
+        onClick={() => send.mutate()}
+      >
+        {t("contestSend")}
+      </Button>
+      {sent ? <span className="text-[10px] text-success">{t("contested")}</span> : null}
     </div>
   );
 }

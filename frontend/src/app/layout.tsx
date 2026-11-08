@@ -4,8 +4,11 @@ import "./globals.css";
 import { Providers } from "@/components/providers";
 import en from "@/messages/en.json";
 import hi from "@/messages/hi.json";
+import bn from "@/messages/bn.json";
 
-const messages = { en, hi };
+const messages = { en, hi, bn };
+const SUPPORTED_LOCALES = new Set(["en", "hi", "bn"]);
+type Locale = keyof typeof messages;
 
 export const metadata: Metadata = {
   title: {
@@ -48,7 +51,8 @@ try {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const cookieStore = await cookies();
-  const locale = cookieStore.get("placemate_locale")?.value === "hi" ? "hi" : "en";
+  const requested = cookieStore.get("placemate_locale")?.value ?? "en";
+  const locale: Locale = SUPPORTED_LOCALES.has(requested) ? (requested as Locale) : "en";
   return (
     <html lang={locale} className="dark" suppressHydrationWarning>
       <head>
@@ -56,7 +60,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
           rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&display=swap"
         />
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <link rel="manifest" href="/manifest.webmanifest" />

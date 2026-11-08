@@ -1,4 +1,4 @@
-export type Role = "student" | "officer" | "admin";
+export type Role = "student" | "officer" | "admin" | "mentor" | "faculty";
 
 export interface College {
   id: string;
@@ -26,6 +26,10 @@ export interface User {
   consent_share_analytics: boolean;
   onboarding_complete: boolean;
   created_at: string;
+  locale: Language;
+  interview_language: Language;
+  branch_track: string | null;
+  is_mentor_verified: boolean;
 }
 
 export interface AuthResponse {
@@ -131,6 +135,12 @@ export interface Interview {
   needs_review: boolean;
   started_at: string;
   completed_at: string | null;
+  mode: "text" | "voice";
+  language: Language;
+  track_slug: string | null;
+  scoring_status: "pending" | "queued" | "scored" | "scoring_failed";
+  integrity_level: "clean" | "review" | "low_confidence";
+  disputed: boolean;
 }
 
 export interface InterviewTurn {
@@ -174,6 +184,8 @@ export interface ScoreCriterion {
   score: number;
   note: string;
   improvement: string;
+  evidence?: string;
+  low_confidence?: boolean;
 }
 
 export interface Feedback {
@@ -184,6 +196,17 @@ export interface Feedback {
   feedback: FeedbackSummary;
   transcript: InterviewTurn[];
   variance_flag: boolean;
+  scoring_status: "pending" | "queued" | "scored" | "scoring_failed";
+  integrity_level: "clean" | "review" | "low_confidence";
+  integrity_message: string;
+  disclaimer: string;
+  human_review: Array<{
+    overall: number | null;
+    criteria: ScoreCriterion[];
+    comments: string;
+    source: string;
+    blind: boolean;
+  }>;
 }
 
 export interface RadarPoint {
@@ -331,4 +354,287 @@ export interface AdminOverview {
 export interface WSEvent {
   type: string;
   [key: string]: unknown;
+}
+
+// --------------------------------------------------------------------------- //
+// Phase 2 / launch additions
+// --------------------------------------------------------------------------- //
+export type Language = "en" | "hi" | "bn";
+
+export interface ConsentPurpose {
+  granted: boolean;
+  version: string;
+  updated_at: string | null;
+  title: string;
+  description: string;
+  required: boolean;
+  default: boolean;
+}
+
+export interface ConsentState {
+  purposes: Record<string, ConsentPurpose>;
+}
+
+export interface LegalDocument {
+  slug: string;
+  title: string;
+  version: string;
+  body_markdown: string;
+  draft: boolean;
+  requires_legal_review: boolean;
+}
+
+export interface Track {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  branches: string[];
+  target_roles: string[];
+  dual_track: boolean;
+  sub_tracks: Array<{ slug: string; name: string; rounds?: string[] }>;
+  round_plan: Array<Record<string, unknown>>;
+  project_probe_mode: string;
+  roadmap_role_slug: string | null;
+  resume_rules: Array<Record<string, unknown>>;
+  is_active: boolean;
+  rubric_weights: Record<string, number>;
+  rubric_variant: string;
+  question_set: string;
+}
+
+export interface RoadmapTask {
+  id: string;
+  ord: number;
+  phase: string;
+  kind: string;
+  skill_slug: string;
+  title: string;
+  detail: string;
+  minutes: number;
+  due_date: string | null;
+  why: string;
+  ai_generated: boolean;
+  status: "pending" | "done" | "snoozed" | "skipped";
+  completed_at: string | null;
+}
+
+export interface Roadmap {
+  id: string;
+  role_slug: string;
+  deadline: string | null;
+  daily_minutes: number;
+  planner_version: string;
+  readiness: number;
+  confidence: number;
+  plan: {
+    dropped?: string[];
+    notes?: string[];
+    phases?: Record<string, [string, string] | null>;
+    summary?: string;
+    encouragements?: string[];
+  };
+  tasks: RoadmapTask[];
+  skills: Array<{
+    slug: string;
+    proficiency: number;
+    confidence: number;
+    claimed_only: boolean;
+  }>;
+}
+
+export interface RoadmapRole {
+  slug: string;
+  name: string;
+  summary: string;
+  role_code: string;
+  branches: string[];
+  reviewed: boolean;
+}
+
+export interface ReviewRequest {
+  id: string;
+  interview_id: string;
+  student_id: string;
+  reason: string;
+  status: "queued" | "assigned" | "submitted" | "expired" | "cancelled";
+  mentor_id: string | null;
+  language: string;
+  branch: string | null;
+  expires_at: string | null;
+  submitted_at: string | null;
+  student_consent_at: string | null;
+  disagreement_flag: boolean;
+  student_rating: number | null;
+}
+
+export interface MentorReviewView {
+  request_id: string;
+  interview_id: string;
+  student_name: string;
+  branch: string | null;
+  role: string;
+  language: string;
+  rubric: {
+    version: string;
+    criteria: Array<{ key: string; label: string; weight: number; description: string }>;
+  };
+  transcript: Array<{ idx: number; round: string; speaker: string; content: string }>;
+  resume_excerpt: string;
+  expires_at: string | null;
+}
+
+export interface RevealPayload {
+  ai: { overall: number | null; criteria: ScoreCriterion[]; rubric_version: string };
+  human: Array<{
+    source: string;
+    overall: number | null;
+    criteria: ScoreCriterion[];
+    comments: string;
+    created_at: string | null;
+  }>;
+  disagreement: boolean;
+}
+
+export interface PeerRound {
+  id: string;
+  host_id: string;
+  partner_id: string | null;
+  status: string;
+  track_slug: string;
+  language: string;
+  cards: Array<{ question: string; intent?: string; difficulty?: string }>;
+  rubric_sheet: Array<{ key: string; label: string; weight: number }>;
+  host_feedback: Record<string, unknown>;
+  partner_feedback: Record<string, unknown>;
+  completed_at: string | null;
+}
+
+export interface MentorSlot {
+  id: string;
+  mentor_id: string;
+  starts_at: string;
+  ends_at: string;
+  languages: string[];
+  branches: string[];
+  is_open: boolean;
+}
+
+export interface Booking {
+  id: string;
+  status: string;
+  meeting_url: string;
+  starts_at: string | null;
+  role: "student" | "mentor";
+}
+
+export interface Assessment {
+  id: string;
+  kind: "aptitude" | "coding";
+  mode: "practice" | "assessment";
+  title: string;
+  description: string;
+  duration_minutes: number;
+  opens_at: string | null;
+  closes_at: string | null;
+  negative_marking: number;
+  one_at_a_time: boolean;
+  allow_back: boolean;
+  integrity_enabled: boolean;
+  integrity_disclosure: string;
+  is_active: boolean;
+}
+
+export interface AttemptQuestion {
+  id: string;
+  section: string;
+  topic: string;
+  stem: string;
+  options: string[];
+  kind: string;
+}
+
+export interface Attempt {
+  attempt_id: string;
+  assessment_id: string;
+  status: string;
+  deadline_at: string | null;
+  questions: AttemptQuestion[];
+  answers: Record<string, number | string>;
+  integrity_level: string;
+  integrity_disclosure: string;
+}
+
+export interface AttemptResult {
+  attempt_id: string;
+  status: string;
+  score: number;
+  max_score: number;
+  percent: number;
+  per_topic: Record<string, { correct: number; total: number; percent: number }>;
+  integrity_level: string;
+  needs_review: boolean;
+  review: Array<{
+    question_id: string;
+    stem: string;
+    correct: boolean;
+    correct_index: number;
+  }>;
+  disclaimer: string;
+}
+
+export interface IntegritySummary {
+  level: "clean" | "review" | "low_confidence";
+  reasons: string[];
+  counts: Record<string, number>;
+  message: string;
+  contested: boolean;
+}
+
+export interface GDSession {
+  id: string;
+  topic_id: string | null;
+  status: string;
+  language: string;
+  max_turns: number;
+  turn_count: number;
+  time_limit_seconds: number;
+  rubric_scores: ScoreCriterion[];
+  overall_score: number | null;
+  feedback: FeedbackSummary & { disclaimer?: string };
+  transcript: Array<{
+    turn: number;
+    speaker: string;
+    content: string;
+    flags?: string[];
+    created_at: string;
+  }>;
+}
+
+export interface GDTopic {
+  id: string;
+  title: string;
+  prompt: string;
+  category: string;
+  participants: string[];
+}
+
+export interface DeliveryMetrics {
+  words: number;
+  words_per_minute: number;
+  filler_count: number;
+  filler_rate_per_100_words: number;
+  avg_sentence_words: number;
+  pause_note: string;
+  language: string;
+  scored: boolean;
+  note: string;
+}
+
+export interface VoiceTranscript {
+  text: string;
+  confidence: number;
+  low_confidence_spans: string[];
+  language: string;
+  audio_retained: boolean;
 }

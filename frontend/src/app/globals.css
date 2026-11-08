@@ -4,8 +4,11 @@
 
 @layer base {
   :root {
-    --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-    --font-display: "Space Grotesk", "Plus Jakarta Sans", ui-sans-serif, sans-serif;
+    /* DejaVu/Bengali scripts fall back to Noto so conjuncts render correctly. */
+    --font-body: "Plus Jakarta Sans", "Noto Sans Devanagari", "Noto Sans Bengali", ui-sans-serif,
+      system-ui, sans-serif;
+    --font-display: "Space Grotesk", "Plus Jakarta Sans", "Noto Sans Devanagari",
+      "Noto Sans Bengali", ui-sans-serif, sans-serif;
     --bg: 240 25% 4%;
     --surface: 240 20% 7%;
     --card: 240 22% 8%;
@@ -171,6 +174,18 @@
   }
   .mask-fade-b {
     mask-image: linear-gradient(to bottom, black 70%, transparent 100%);
+  }
+  /* Right-to-left safe layout utilities (for future language additions). */
+  .rtl-flip {
+    transform: scaleX(-1);
+  }
+  [dir="rtl"] .start-auto {
+    margin-inline-start: auto;
+  }
+  /* Devanagari and Bengali need a slightly taller line box for readability. */
+  :lang(hi),
+  :lang(bn) {
+    line-height: 1.65;
   }
 }
 

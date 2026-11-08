@@ -41,6 +41,8 @@ const roleHome: Record<Role, string> = {
   student: "/dashboard",
   officer: "/officer",
   admin: "/admin",
+  mentor: "/mentor",
+  faculty: "/mentor",
 };
 
 export function useRequireAuth(roles?: Role[]): { user: User | null; ready: boolean } {

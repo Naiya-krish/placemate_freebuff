@@ -24,6 +24,7 @@ import { Label, Select } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, ApiError } from "@/lib/api";
 import { useAuthStore } from "@/lib/auth-store";
+import { useFlag } from "@/lib/flags";
 import type { Interview, Resume, Rubric } from "@/lib/types";
 import { cn, formatDuration, formatRelative, roleLabel, roundLabel, scoreTone } from "@/lib/utils";
 
@@ -39,9 +40,12 @@ export default function InterviewsPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user);
+  const voiceEnabled = useFlag("VOICE_ENABLED");
   const [open, setOpen] = useState(false);
   const [resumeId, setResumeId] = useState("");
   const [role, setRole] = useState("swe");
+  const [language, setLanguage] = useState<string>(user?.interview_language ?? "en");
+  const [mode, setMode] = useState<"text" | "voice">("text");
   const [error, setError] = useState<string | null>(null);
 
   const resumesQuery = useQuery<Resume[]>({
@@ -69,6 +73,8 @@ export default function InterviewsPage() {
         resume_id: resumeId,
         role,
         target_role: user?.target_role ?? null,
+        language,
+        mode,
       }),
     onSuccess: (interview) => {
       queryClient.invalidateQueries({ queryKey: ["interviews"] });
@@ -124,6 +130,31 @@ export default function InterviewsPage() {
                         </option>
                       ))}
                     </Select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <Label htmlFor="language">Interview language</Label>
+                      <Select
+                        id="language"
+                        value={language}
+                        onChange={(event) => setLanguage(event.target.value)}
+                      >
+                        <option value="en">English</option>
+                        <option value="hi">हिन्दी</option>
+                        <option value="bn">বাংলা</option>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label htmlFor="mode">Mode</Label>
+                      <Select
+                        id="mode"
+                        value={mode}
+                        onChange={(event) => setMode(event.target.value as "text" | "voice")}
+                      >
+                        <option value="text">Text</option>
+                        {voiceEnabled ? <option value="voice">Voice</option> : null}
+                      </Select>
+                    </div>
                   </div>
                   {error ? (
                     <p className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger">
@@ -334,15 +365,28 @@ export default function InterviewsPage() {
             </CardContent>
           </Card>
 
-          <div className="rounded-2xl border border-dashed border-border p-4 text-[11px] text-muted">
-            <p className="flex items-center gap-1.5 font-semibold text-fg">
-              <LockKeyhole className="size-3.5 text-accent" /> Voice interviews in Phase 2
-            </p>
-            <p className="mt-1">
-              Phase 1 is text-only by design: no raw audio is collected, so there is no audio
-              retention risk while the platform is being validated.
-            </p>
-          </div>
+          {voiceEnabled ? (
+            <div className="rounded-2xl border border-dashed border-accent/30 p-4 text-[11px] text-muted">
+              <p className="flex items-center gap-1.5 font-semibold text-fg">
+                <LockKeyhole className="size-3.5 text-accent" /> Voice interviews are on
+              </p>
+              <p className="mt-1">
+                Audio is transcribed and deleted immediately; only the transcript is kept. The
+                content score uses the transcript, and delivery tips are shown separately without
+                affecting it.
+              </p>
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-dashed border-border p-4 text-[11px] text-muted">
+              <p className="flex items-center gap-1.5 font-semibold text-fg">
+                <LockKeyhole className="size-3.5 text-accent" /> Text interviews
+              </p>
+              <p className="mt-1">
+                Voice is switched off in this environment. No raw audio is collected, so there is
+                no audio retention risk while the platform is being validated.
+              </p>
+            </div>
+          )}
         </div>
       </div>
     </>
