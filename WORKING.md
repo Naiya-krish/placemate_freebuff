@@ -204,3 +204,56 @@ requires it (ADR-008 in ARCHITECTURE.md).
 | Budget exhausted | Budget message on action | 402 before provider call |
 | Cross-tenant ID | 404 | Tenant filter, no data leak |
 | PDF export failure | Inline error | No partial file downloaded |
+
+---
+
+## 12. Why human scores live in a separate table (read this before touching scoring)
+
+`human_scores` is **not** a copy of `interview_scores` with a different rater. It is a
+different kind of number with different rules, and mixing them would quietly break the
+fairness guarantees in AGENTS.md section 7:
+
+1. **Blindness.** A mentor must score before seeing the AI score. If both lived in one
+   row, a careless join in a review payload would leak the AI number and destroy the
+   blind. Separate tables mean the mentor endpoint cannot accidentally select it.
+2. **No overwrite.** A mentor's score is a second opinion, not a replacement. The
+   student sees the AI score, then the mentor score beside it, with a disagreement flag.
+   `interviews.overall_score` is never written from a human review.
+3. **Practice data stays practice.** Peer-round scores are `human_scores` rows with
+   `counts_toward_readiness = False`. Readiness reads `interviews` and assessments only,
+   so a classmate's generous 9 cannot inflate readiness or reach an officer.
+4. **Calibration.** `scripts/calibration_report.py` needs the pairs side by side. A
+   separate table with a stable shape is what makes weighted-kappa, bias and
+   mentor-to-mentor agreement computable without touching the live score.
+
+If you ever need "the score", ask which one: the **AI score** (coaching signal), the
+**mentor score** (trust signal) or the **peer score** (practice only). They are never
+interchangeable.
+
+## 13. Feature flags and kill switches
+
+`GET /config` publishes the flag map so the web app never hardcodes a feature. Every
+flag is a real boolean field in `Settings`, so an operator can flip one and the change
+is visible on the next request. An off flag returns **404**, which avoids confirming
+that a hidden feature exists.
+
+Kill switches (`KILL_SWITCH_LLM`, `KILL_SWITCH_UPLOADS`, `KILL_SWITCH_SIGNUP`) stop a
+subsystem without a deploy. The LLM kill switch raises a friendly "AI is paused" error
+rather than a crash, and no score is invented.
+
+## 14. Production startup, step by step
+
+1. `assert_production_safe()` runs before the app is built. It checks secrets, provider,
+   demo/debug, CORS, scheme and rate-limit storage, and raises with a list of problems.
+2. `_production_startup_checks()` runs after the DB is reachable and refuses to serve if
+   any `*@placemate.dev` account exists (all demo accounts share one password).
+3. Scores still show the "being calibrated" banner unless `CALIBRATION_PASSED=true`.
+4. Scoring rounds only use `status=reviewed` questions when `CONTENT_GATE_ENABLED`.
+
+## 15. Cost control in practice
+
+Three caps apply, cheapest first: per-user monthly, per-college monthly, then the hard
+daily cap for the whole deployment. Google budget alerts only notify; the daily cap in
+`cost.assert_daily_cap` actually stops calls. A 429 or quota error backs off
+exponentially (honouring `Retry-After`) and the circuit breaker opens after repeated
+failures, so a quota-limited key degrades to "AI is busy" instead of a timeout storm.

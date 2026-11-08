@@ -9,8 +9,20 @@ Officers get aggregate-only cohort readiness, with named student rows only when 
 student has explicitly opted in. Admins manage colleges, the question bank and rubric
 versions.
 
-**Phase 1 is text-only and complete. Phase 2 (voice, regional language interviews,
-branch tracks, coding/aptitude, GD) is planned, not built.** See [PLANNING.md](PLANNING.md).
+**Phase 1 (text MVP) and Phase 2 (i18n, branch tracks, domain roadmap, human mock
+interviews, peer rounds, live sessions, voice, aptitude/coding, assessment integrity,
+group discussion) are implemented, all behind feature flags that default to off.**
+The production-launch hardening track (scoring integrity, aggregation safety, DPDP
+consent, production guards, content gate, fairness and calibration tooling) is also
+in. See [PLANNING.md](PLANNING.md) for the slice map and
+[REAL_USER_SETUP.md](REAL_USER_SETUP.md) for wiring real credentials.
+
+The app runs end to end on mocks with **no paid keys**. Every external service
+(LLM, STT, TTS, email, meeting links, code sandbox) sits behind an interface with a
+deterministic mock.
+
+> Cloud deployment and the real-user pilot are deliberately out of scope here.
+> [REAL_USER_SETUP.md](REAL_USER_SETUP.md) lists exactly what you create.
 
 ## Screenshots
 
@@ -39,8 +51,19 @@ branch tracks, coding/aptitude, GD) is planned, not built.** See [PLANNING.md](P
 | Student UX | Readiness ring, radar, streak/XP/badges/confetti, next-best-action, history, budget meter, PWA |
 | Officer | Department heatmap, readiness funnel, weakest skills, cohort trend, batch table, consent-gated names, one-click PDF |
 | Admin | Colleges, question bank CRUD, rubric versions and activation |
-| Cost | Per-call token/cost ledger, monthly summary, per-user budget enforcement |
+| Cost | Per-call token/cost ledger, monthly summary, per-user **and** per-college budgets, hard daily spend cap |
 | Safety | Rate limits, strict CORS, security headers, CSRF origin checks, PII-redacted structured logs |
+| Launch hardening | Rubric v2 with anchored, verbatim evidence; disputes; integrity metadata; `MIN_GROUP_SIZE` suppression; readiness v2; DPDP consent ledger; export/delete; audit log; production guard |
+| Phase 2 — languages | English, Hindi, Bengali UI with a key-parity test; interview language separate from UI language |
+| Phase 2 — tracks | Config-driven tracks with rubric **weight variants** and a guarded bridge resume builder |
+| Phase 2 — roadmap | Deterministic skill-graph planner with prerequisites, time budget, deadline back-planning |
+| Phase 2 — human mock | Mentors, calibration, conflict-aware assignment, **blind** review, separate human scores, disagreement flag, reveal |
+| Phase 2 — peer & live | Same-college peer rounds (practice-only scores), mentor slots, time-zone booking, credits and no-shows |
+| Phase 2 — voice | STT/TTS behind interfaces, in-browser recording, editable transcript, **audio never retained** |
+| Phase 2 — assessments | Timed aptitude; coding in a Judge0 sandbox on an internal network; hidden tests never exposed |
+| Phase 2 — assessment integrity | Practice vs assessment mode, disclosure consent, metadata-only signals, human decisions, accommodations |
+| Phase 2 — group discussion | AI moderator and participants, reviewed topics, same scoring pipeline |
+| Phase 2 — quality | Fairness audit and calibration report scripts (weighted kappa, bootstrap CI) |
 
 ## Stack
 
@@ -133,6 +156,9 @@ placemate/
 
 ## Documentation
 
+- [REAL_USER_SETUP.md](REAL_USER_SETUP.md) — **start here to wire real credentials**
+- [docs/PROJECT_MAP.md](docs/PROJECT_MAP.md) — where everything actually lives
+- [docs/security-review-phase1.md](docs/security-review-phase1.md) — Gate 1 checklist result
 - [ARCHITECTURE.md](ARCHITECTURE.md) — components, data flow, decisions
 - [PLANNING.md](PLANNING.md) — phases, milestones, risks, metrics
 - [WORKING.md](WORKING.md) — every flow end-to-end, including scoring
@@ -149,16 +175,30 @@ cards, Plus Jakarta Sans for body and Space Grotesk for numerals/headings. Motio
 disabled with `prefers-reduced-motion`; charts have text summaries; all controls are
 keyboard reachable. The command palette opens with `⌘K`/`Ctrl+K`.
 
-## Known limitations (Phase 1)
+## Known limitations
 
-- Text interviews only; no audio is collected or stored.
-- Resume parsing and scoring run inline; ARQ is wired for scheduled retention jobs.
-  Moving them to the queue is a Phase 2 scale task and would not change the API contract.
-- Google OAuth requires credentials and a public callback URL; demo/password login is
-  the offline path.
-- Postgres + pgvector is the production target. SQLite uses a portable embedding
-  column and Python cosine similarity for tests.
-- Email verification and password reset are not part of Phase 1.
+- **Content is placeholder.** Questions, resources and role graphs ship as
+  `status=draft`/`unreviewed`. Production scoring rounds only use `reviewed`
+  questions, and the content gate lists everything outstanding. Mentors must write
+  the real content.
+- **Scores are uncalibrated until the pilot.** The "being calibrated" banner shows
+  until `CALIBRATION_PASSED=true`, which you set only after
+  `scripts/calibration_report.py` meets the target kappa on a held-out set.
+- **Voice fidelity.** The mock STT returns deterministic text; the Google adapter is
+  implemented but untested against a real project here. Audio is deleted in both paths.
+- **Code execution** is a deterministic mock unless `JUDGE0_ENABLED=true` with the
+  Judge0 service running. User code never runs in the API process either way.
+- **Live sessions** produce a meeting link only (paste-an-external-link provider);
+  there is no in-app video and no recording.
+- **MFA** for officer/admin accounts is scaffolded (column, flag) but enrolment UI is
+  not built. Listed as P1 in `docs/security-review-phase1.md`.
+- **Legal pages** are marked DRAFT and need review.
+- Resume parsing and scoring still run inline; ARQ handles queued scoring, retries,
+  retention and reminders. Moving parsing to the queue would not change the API.
+- Google OAuth needs credentials and a public callback URL; demo/password login is the
+  offline path. Postgres + pgvector is the production target; SQLite uses a portable
+  embedding column for tests.
+- Email verification and password reset are not included.
 
 ## License
 

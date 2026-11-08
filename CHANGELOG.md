@@ -4,13 +4,104 @@ All notable changes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning once it leaves Phase 1.
 
-## [Unreleased]
+## [1.1.0] — 2026-11-08
 
-### Planned (Phase 2)
-- Voice interviews with STT/TTS, raw-audio deletion after transcription.
-- Regional-language interview mode.
-- Branch tracks: ECE dual-track, AI/DS deep-dive, core-to-IT bridge resume.
-- Coding and aptitude assessments, group discussion.
+Phase 1 integration (production launch L0-L7) and Phase 2 (2A-2H) are merged into
+the working demo. Existing files, routes and table names are kept; every change is
+additive. Feature flags default to off.
+
+### Added — Phase 1 launch track
+- **Scoring integrity**: rubric **v2** (`technical_correctness` 30,
+  `project_understanding` 25, `problem_solving` 20, `communication` 15,
+  `role_fit` 10) as a new version; v1 rows keep their version. Anchored examples
+  per criterion. Every quoted evidence span must appear **verbatim** in the
+  candidate's answer or it is dropped and the criterion is marked low confidence.
+  Adaptive variance threshold, optional second judge, `scoring_failed` status
+  (never an invented score) and a retry job.
+- **Disputes**: `POST /interviews/{id}/dispute` creates a queue item and can open a
+  mentor review when the human-mock flag is on.
+- **Interview integrity** (`INTEGRITY_ENABLED`): tab-hidden and paste **metadata
+  only**, per-turn and per-interview levels, an accommodation setting, a review
+  queue and a student contest flow. Flags never change a score.
+- **Aggregation safety**: `MIN_GROUP_SIZE` replaces every hard-coded threshold,
+  complementary suppression and a differencing guard; CSV and PDF exports use the
+  same rules.
+- **Readiness v2**: versioned, componentised formula (`resume 0.25`, `interview
+  0.55` with trend, `aptitude 0.12`, `coding 0.08`), low-confidence interviews
+  excluded, formula version stored with each value.
+- **Consent ledger** (DPDP): `consent_records` with purpose, version, grant and
+  revoke times; per-purpose settings UI; immediate revocation; age gate with
+  guardian consent for under-18 accounts.
+- **Privacy**: data export, complete account deletion (rows, storage objects and
+  pseudonymous analytics ids), retention job, audit log for sensitive reads, DRAFT
+  legal pages.
+- **Analytics** (`ANALYTICS_ENABLED`): pseudonymous funnel events with an
+  allow-listed property set and a no-op fallback.
+- **Production guards**: the API refuses to start in production with mock LLM,
+  demo mode, debug, default/placeholder secrets, wildcard or localhost CORS,
+  `http` public URL, in-memory rate limits, or seeded demo accounts.
+- **Content gate and calibration**: every placeholder question/resource is listed
+  with a reviewer action; production scoring rounds use `reviewed` questions only;
+  `CALIBRATION_PASSED` controls the "being calibrated" banner.
+- **LLM resilience**: 429/quota backoff honouring `Retry-After`, a circuit breaker,
+  a hard daily spend cap plus per-user and per-college budgets.
+
+### Added — Phase 2
+- **2A i18n**: Bengali added; English/Hindi/Bengali message catalogues with a
+  parity test that fails CI on a missing key or placeholder; interview language
+  separate from UI language; Devanagari/Bengali font fallbacks; RTL-safe utilities.
+- **2B tracks**: config-driven tracks (`swe`, `ece-vlsi`, `ece-embedded`, `ai-ds`,
+  `core-to-it`) with question sets, rubric **weight variants** (structure never
+  changes), project-probe modes and a bridge resume builder guarded by the same
+  evidence check as tailoring.
+- **2B2 roadmap**: deterministic pure-Python planner (topological skill graph,
+  daily time budget, deadline back-planning, phases, dropped-task disclosure),
+  proficiency with confidence where resume claims stay "claimed, unverified".
+- **2C human mock interviews**: mentor roles, verification, code of conduct,
+  calibration, AI triage, conflict-aware assignment with weekly caps, **blind**
+  review (the mentor payload has no AI score), separate `human_scores`,
+  disagreement flag, reveal and usefulness rating.
+- **2D peer rounds and live sessions**: same-college matching, AI question cards,
+  peer practice scores that never enter readiness, mentor slots, time-zone aware
+  booking with double-booking protection, credits/no-shows, reports and blocks.
+- **2E voice**: STT/TTS provider interfaces with mocks, in-browser recording,
+  editable transcript with low-confidence words, **audio deleted immediately**,
+  delivery metrics kept outside the content score, TTS with a text fallback.
+- **2F assessments**: timed aptitude with parameterised variants and shuffled
+  options; coding with a Judge0 sandbox on an internal network (mock by default,
+  never executes user code in the API); hidden tests never returned.
+- **2F2 assessment integrity**: practice vs assessment mode, server-side deadlines,
+  disclosure consent, metadata-only signals, human decisions (never automatic),
+  student contest, accommodations, aggregate reporting.
+- **2G group discussion**: AI moderator and participants with stances, reviewed
+  topic list, same scoring pipeline and visible rubric.
+- **2H tooling**: `scripts/fairness_audit.py`, `scripts/calibration_report.py`
+  (weighted kappa with bootstrap CIs, rank correlation, mentor-to-mentor
+  agreement), `docs/security-review-phase1.md`.
+
+### Changed
+- Prompt registry resolves the newest version per task (`scoring:v2`, etc.).
+- Mock provider handles every new task deterministically and emits real evidence
+  spans so the verbatim check is exercised offline.
+- `slowapi` limiter subclass restores the wrapped endpoint's real signature, so
+  route dependencies are never mistaken for query fields.
+- `GET /rubrics/active` accepts `track_slug` and `language`; the rubric structure
+  is identical in every language.
+
+### Fixed
+- Admin list/read routes were missing the admin role dependency (found by the new
+  route-enumeration test) — every one now requires `admin`.
+- Consent ordering could tie within one second; decisions now carry an
+  application timestamp and a monotonic sequence so a revoke always wins.
+- Windows test teardown left the SQLite file locked (WAL/shm files are removed too).
+- Background scoring never received the transcript; it now loads turns itself.
+
+### Security
+- New test suites: 171 route/method authorisation checks, 15 adversarial resumes
+  and 8 adversarial answers, tenant isolation, consent revocation, voice retention,
+  sandbox containment, production configuration guard.
+
+## [0.1.0] — 2026-11-03
 
 ## [0.1.0] — 2026-11-03
 

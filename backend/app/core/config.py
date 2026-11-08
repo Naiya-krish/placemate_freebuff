@@ -240,17 +240,20 @@ class Settings(BaseSettings):
         """Anchor relative SQLite paths at the project root.
 
         A CLI script started from ``placemate/`` and the API started from
-        ``placemate/backend/`` must both find the same database file.
+        ``placemate/backend/`` must both find the same database file. A path is
+        anchored at the working directory only when it already exists there, so
+        an explicit ``./backend/placemate.db`` keeps working.
         """
         url = self.database_url
-        if not url.startswith("sqlite"):
-            return url
         prefix = "sqlite:///"
         if not url.startswith(prefix):
             return url
         raw = url[len(prefix) :]
         if not raw or raw == ":memory:" or Path(raw).is_absolute():
             return url
+        cwd_candidate = Path.cwd() / raw
+        if cwd_candidate.exists():
+            return prefix + str(cwd_candidate.resolve()).replace("\\", "/")
         return prefix + str((PROJECT_ROOT / raw).resolve()).replace("\\", "/")
 
     @property

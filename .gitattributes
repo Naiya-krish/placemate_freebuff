@@ -1,0 +1,27 @@
+# Normalise line endings so Windows checkouts never break shell scripts or
+# containers, and so a checkout does not show every Python file as modified.
+* text=auto eol=lf
+
+# Shell scripts and container files MUST use LF.
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+Makefile text eol=lf
+
+# Windows-only helper scripts keep CRLF.
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets are never converted.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.pdf binary
+*.zip binary
