@@ -11,6 +11,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -76,12 +77,28 @@ PURPOSES: dict[str, dict[str, Any]] = {
 
 
 def _latest(db: Session, user_id: uuid.UUID, purpose: str) -> ConsentRecord | None:
+    """Most recent decision for a purpose, ordered by application timestamp.
+
+    ``created_at`` uses a database default, which SQLite truncates to seconds.
+    ``recorded_at`` and a monotonic ``sequence`` are written by the application,
+    so two decisions in the same second still order correctly and a revoke can
+    never be shadowed by the grant it cancels.
+    """
     return (
         db.query(ConsentRecord)
         .filter(ConsentRecord.user_id == user_id, ConsentRecord.purpose == purpose)
-        .order_by(ConsentRecord.created_at.desc(), ConsentRecord.id.desc())
+        .order_by(ConsentRecord.recorded_at.desc(), ConsentRecord.sequence.desc())
         .first()
     )
+
+
+def _next_sequence(db: Session, user_id: uuid.UUID, purpose: str) -> int:
+    current = (
+        db.query(func.max(ConsentRecord.sequence))
+        .filter(ConsentRecord.user_id == user_id, ConsentRecord.purpose == purpose)
+        .scalar()
+    )
+    return int(current or 0) + 1
 
 
 def record(
@@ -107,18 +124,68 @@ def record(
         revoked_at=None if granted else now,
         source=source,
         detail=detail or {},
+        recorded_at=now,
+        sequence=_next_sequence(db, user.id, purpose),
     )
     db.add(row)
+    db.flush()
     # Keep the legacy boolean in sync for the existing consent switch.
-    if purpose == "analytics_sharing" or purpose == "college_visibility":
+    if purpose == "college_visibility":
         user.consent_share_analytics = granted
+    elif purpose == "analytics_sharing" and granted:
+        user.consent_share_analytics = True
+    db.flush()
+    # Drop cached ORM state so the next request in this process reads the new
+    # decision immediately (revocation must not wait for a cache to expire).
+    db.expire_all()
+    return row
+
+
+def revoke(db: Session, user: User, purpose: str, *, source: str = "settings") -> ConsentRecord:
+    """Revoke a purpose and take effect immediately everywhere.
+
+    Writes the ledger row, clears the legacy boolean and closes any open review
+    that relied on that consent, so a reader never sees a stale grant.
+    """
+    row = record(db, user, purpose, False, source=source)
+    if purpose in {"mentor_sharing", "voice_processing"}:
+        from app.models.human import ReviewRequest
+
+        db.query(ReviewRequest).filter(
+            ReviewRequest.student_id == user.id,
+            ReviewRequest.status.in_(["queued", "assigned"]),
+        ).update({"status": "cancelled"})
     db.flush()
     return row
 
 
 def is_granted(db: Session, user_id: uuid.UUID, purpose: str) -> bool:
+    """Latest decision wins. A revoke is stored as ``granted=False``."""
     row = _latest(db, user_id, purpose)
-    return bool(row and row.granted and row.revoked_at is None)
+    if row is None:
+        # Fall back to the account boolean for accounts created before the ledger.
+        user = db.get(User, user_id)
+        if user is not None and purpose in {"college_visibility", "analytics_sharing"}:
+            return bool(user.consent_share_analytics)
+        return bool(PURPOSES.get(purpose, {}).get("default", False))
+    return bool(row.granted) and row.revoked_at is None
+
+
+def college_visibility_status(db: Session, user_id: uuid.UUID) -> bool:
+    """Individual-college-data opt-in.
+
+    The ledger is authoritative for anything written through this service. A
+    student who never used the ledger falls back to the legacy boolean that the
+    Phase 1 registration and switch wrote, so pre-existing accounts keep their
+    choice.
+    """
+    row = _latest(db, user_id, "college_visibility")
+    if row is not None:
+        return bool(row.granted)
+    # Either a pre-ledger account or one that never touched this switch: the
+    # account boolean is the single source of truth for both cases.
+    user = db.get(User, user_id)
+    return bool(user and user.consent_share_analytics)
 
 
 def snapshot(db: Session, user: User) -> dict[str, dict[str, Any]]:
@@ -139,7 +206,7 @@ def snapshot(db: Session, user: User) -> dict[str, dict[str, Any]]:
         db.query(ConsentRecord)
         .filter(
             ConsentRecord.user_id == user.id,
-            ConsentRecord.purpose == "analytics_sharing",
+            ConsentRecord.purpose.in_(["analytics_sharing", "college_visibility"]),
         )
         .count()
     )
@@ -180,7 +247,7 @@ def require(db: Session, user: User, purpose: str) -> None:
 
 
 def college_visibility(db: Session, user_id: uuid.UUID) -> bool:
-    return is_granted(db, user_id, "college_visibility")
+    return college_visibility_status(db, user_id)
 
 
 def research_allowed(db: Session, user_id: uuid.UUID) -> bool:

@@ -43,16 +43,18 @@ def set_consent(
             "This consent is required to use PlaceMate. You can delete your account instead.",
             "required_consent",
         )
-    consent.record(
-        db,
-        user,
-        payload.purpose,
-        payload.granted,
-        version=payload.version,
-        source="settings",
-        detail=payload.detail,
-    )
-    db.commit()
+    if payload.granted:
+        consent.record(
+            db,
+            user,
+            payload.purpose,
+            True,
+            version=payload.version,
+            source="settings",
+            detail=payload.detail,
+        )
+    else:
+        consent.revoke(db, user, payload.purpose)
     if payload.purpose in {"college_visibility", "analytics_sharing"}:
         audit.log(
             db,
@@ -62,8 +64,9 @@ def set_consent(
             meta={"purpose": payload.purpose, "granted": payload.granted},
             request=request,
         )
-        db.commit()
-    return ConsentState(purposes=consent.snapshot(db, user))
+    db.commit()
+    db.expire_all()
+    return ConsentState(purposes=consent.snapshot(db, db.get(type(user), user.id) or user))
 
 
 @router.post("/consent/age", response_model=ConsentState)

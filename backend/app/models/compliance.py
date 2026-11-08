@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import (
@@ -41,6 +41,13 @@ class ConsentRecord(Base, TenantMixin, TimestampMixin):
     granted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     detail: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
     source: Mapped[str] = mapped_column(String(40), default="settings", nullable=False)
+    # Application-provided timestamp with full microsecond precision: the
+    # database default can be second-granular, which would make a grant and a
+    # revoke in the same second impossible to order.
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+    sequence: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
 
 class LegalDocument(Base, TimestampMixin):

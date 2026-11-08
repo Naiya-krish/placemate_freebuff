@@ -477,7 +477,11 @@ def _store_human(
 
     interview = db.get(Interview, request.interview_id) if request.interview_id else None
     rubric_version = interview.rubric_version if interview else "v2"
-    rubric = _rubric_criteria(db, request.college_id, interview)
+    if source == "peer":
+        # Peer rounds use the short practice sheet, scored with default weights.
+        rubric = [dict(c) for c in PEER_CRITERIA]
+    else:
+        rubric = _rubric_criteria(db, request.college_id, interview)
     weights = rubric_weights(rubric)
     cleaned = []
     for item in criteria:

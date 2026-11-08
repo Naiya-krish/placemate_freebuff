@@ -122,7 +122,7 @@ def student_drilldown(student_id: str, user: OfficerUser, db: DbSession, request
     import uuid
 
     from app.core.errors import NotFoundError
-    from app.services import consent
+    from app.services import consent as consent_service
 
     college = get_college(db, user)
     try:
@@ -132,7 +132,7 @@ def student_drilldown(student_id: str, user: OfficerUser, db: DbSession, request
     student = db.get(User, target_id)
     if student is None or student.college_id != college.id or student.role != Role.STUDENT.value:
         raise NotFoundError("Student not found")
-    if not consent.college_visibility(db, student.id):
+    if not consent_service.college_visibility(db, student.id):
         raise NotFoundError("Student not found")
     from app.services import readiness
     from app.services.dashboard import build_student_dashboard

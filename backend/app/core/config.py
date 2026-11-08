@@ -322,22 +322,29 @@ def production_violations(settings: Settings = settings) -> list[str]:
     secret = settings.jwt_secret or ""
     if len(secret) < 32 or any(m in secret.lower() for m in INSECURE_SECRET_MARKERS):
         problems.append("JWT_SECRET is a default or placeholder value")
-    for label, value in (
-        ("STORAGE_SECRET", settings.storage_secret),
-        ("AUTH_GOOGLE_CLIENT_SECRET", settings.auth_google_client_secret),
-        ("LLM_API_KEY", settings.llm_api_key),
-    ):
-        if value and any(m in value.lower() for m in INSECURE_SECRET_MARKERS):
-            problems.append(f"{label} is a placeholder value")
+    # Secrets that are only used by an optional integration are checked when
+    # that integration is switched on. An unused empty value is not unsafe.
+    checks = [("AUTH_GOOGLE_CLIENT_SECRET", settings.auth_google_client_secret, bool(settings.auth_google_client_id))]
+    if settings.storage_backend == "s3":
+        checks.append(("STORAGE_SECRET", settings.storage_secret, True))
+    if settings.effective_llm_provider in {"openai", "openai-compatible", "groq", "together", "mistral"}:
+        checks.append(("LLM_API_KEY", settings.llm_api_key, True))
+    if settings.effective_llm_provider in {"gemini", "google", "gemini-api", "google-ai-studio"}:
+        checks.append(("GEMINI_API_KEY", settings.gemini_api_key, True))
+    if settings.email_provider == "smtp":
+        checks.append(("SMTP_PASSWORD", settings.smtp_password, True))
+    for label, value, active in checks:
+        if not active:
+            continue
+        if not value or any(m in value.lower() for m in INSECURE_SECRET_MARKERS):
+            problems.append(f"{label} is missing or a placeholder value")
     if settings.effective_llm_provider == "mock":
         problems.append("LLM_PROVIDER resolves to the mock provider")
     if settings.demo_mode:
         problems.append("DEMO_MODE is enabled")
     if settings.debug:
         problems.append("DEBUG is enabled")
-    if settings.storage_backend == "s3" and (
-        not settings.storage_key or any(m in (settings.storage_secret or "").lower() for m in INSECURE_SECRET_MARKERS)
-    ):
+    if settings.storage_backend == "s3" and not settings.storage_key:
         problems.append("STORAGE_BACKEND=s3 without real credentials")
     origins = settings.allowed_origins
     if not origins or any(o.strip() == "*" for o in origins):

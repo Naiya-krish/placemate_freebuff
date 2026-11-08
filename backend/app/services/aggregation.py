@@ -55,33 +55,39 @@ def suppress_rows(
     copied = _as_row(rows)
     suppressed = 0
     hidden_students = 0
-    per_group: dict[str, list[dict[str, Any]]] = {}
-    for cell in copied:
-        key = str(cell.get(group_key, "")) if group_key else ""
-        per_group.setdefault(key, []).append(cell)
-    for _key, cells in per_group.items():
-        hidden = [c for c in cells if int(c.get(count_key, 0) or 0) < size]
-        for cell in hidden:
-            for value_key in value_keys:
-                if value_key in cell:
-                    cell[value_key] = None
-            cell["suppressed"] = True
-            suppressed += 1
-            hidden_students = max(hidden_students, int(cell.get(count_key, 0) or 0))
-        if len(hidden) == 1:
-            # Complementary suppression: hide the next-smallest cell so the
-            # single hidden value cannot be derived by subtraction.
-            candidates = sorted(
-                (c for c in cells if not c.get("suppressed")),
-                key=lambda c: int(c.get(count_key, 0) or 0),
-            )
-            if candidates:
-                victim = candidates[0]
-                for value_key in value_keys:
-                    if value_key in victim:
-                        victim[value_key] = None
-                victim["suppressed"] = True
-                suppressed += 1
+
+    def hide(cell: dict[str, Any]) -> None:
+        nonlocal suppressed
+        for value_key in value_keys:
+            if value_key in cell:
+                cell[value_key] = None
+        cell["suppressed"] = True
+        suppressed += 1
+
+    if group_key is None:
+        # One-dimensional table: primary suppression only.
+        for cell in copied:
+            if int(cell.get(count_key, 0) or 0) < size:
+                hide(cell)
+                hidden_students = max(hidden_students, int(cell.get(count_key, 0) or 0))
+    else:
+        per_group: dict[str, list[dict[str, Any]]] = {}
+        for cell in copied:
+            per_group.setdefault(str(cell.get(group_key, "")), []).append(cell)
+        for _key, cells in per_group.items():
+            hidden = [c for c in cells if int(c.get(count_key, 0) or 0) < size]
+            for cell in hidden:
+                hide(cell)
+                hidden_students = max(hidden_students, int(cell.get(count_key, 0) or 0))
+            if len(hidden) == 1:
+                # Complementary suppression: a single hidden cell could be
+                # recovered from the row total, so hide the next-smallest too.
+                candidates = sorted(
+                    (c for c in cells if not c.get("suppressed")),
+                    key=lambda c: int(c.get(count_key, 0) or 0),
+                )
+                if candidates:
+                    hide(candidates[0])
     total = max((int(c.get(count_key, 0) or 0) for c in copied), default=0)
     return SuppressedTable(
         rows=copied,
@@ -115,12 +121,17 @@ def suppress_series(
     return out
 
 
-def differencing_safe(
-    *, larger_count: int, overlap_count: int
-) -> bool:
-    """True when ``larger - overlap`` still leaves a reportable group."""
+def differencing_safe(*, larger_count: int, overlap_count: int) -> bool:
+    """True when ``larger - overlap`` still leaves a reportable group.
+
+    Two overlapping filters (for example "all CSE" minus "CSE year 3") reveal
+    the difference by subtraction. That is only acceptable when the difference
+    is itself large enough to report.
+    """
+    if overlap_count > larger_count:
+        return False
     difference = larger_count - overlap_count
-    return difference <= 0 or difference >= min_group_size()
+    return difference >= min_group_size()
 
 
 def describe_suppression(n: int) -> str:

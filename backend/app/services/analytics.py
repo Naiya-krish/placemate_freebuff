@@ -271,19 +271,26 @@ def _consent_lookup(db: Session, user_ids: list) -> dict:
         return {}
     rows = (
         db.query(ConsentRecord)
-        .filter(
-            ConsentRecord.user_id.in_(user_ids),
-            ConsentRecord.purpose.in_(["college_visibility", "analytics_sharing"]),
-        )
-        .order_by(ConsentRecord.created_at.asc())
+        .filter(ConsentRecord.user_id.in_(user_ids))
+        .order_by(ConsentRecord.created_at.asc(), ConsentRecord.id.asc())
         .all()
     )
-    latest: dict = {}
+    # Latest record per (user, purpose) wins. "college_visibility" controls
+    # individual data; pre-ledger accounts used "analytics_sharing" for the same
+    # switch, so it is used only when no visibility record exists.
+    per_purpose: dict[tuple, bool] = {}
     for row in rows:
-        # A revoke on either purpose withdraws visibility.
-        if row.purpose == "college_visibility" or not row.granted:
-            latest[row.user_id] = bool(row.granted and row.purpose == "college_visibility")
-    return latest
+        per_purpose[(row.user_id, row.purpose)] = bool(row.granted)
+    students = {s.id: s for s in db.query(User).filter(User.id.in_(user_ids)).all()}
+    out: dict = {}
+    for user_id in user_ids:
+        if (user_id, "college_visibility") in per_purpose:
+            out[user_id] = per_purpose[(user_id, "college_visibility")]
+        else:
+            # No visibility decision yet: the account boolean carries the choice.
+            student = students.get(user_id)
+            out[user_id] = bool(student and student.consent_share_analytics)
+    return out
 
 
 def _engagement(db: Session, college_id) -> dict[str, int]:

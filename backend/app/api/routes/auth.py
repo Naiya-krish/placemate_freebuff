@@ -321,7 +321,8 @@ def update_consent(payload: ConsentUpdate, user: CurrentUser, db: DbSession) -> 
             policy_version=policy,
         )
     )
-    # The single switch now drives the two independent ledger purposes.
+    # The single switch now drives the two independent ledger purposes. Both are
+    # appended so the audit trail shows the decision the student actually made.
     consent_service.record(
         db, user, "college_visibility", payload.share_analytics, version=policy
     )
