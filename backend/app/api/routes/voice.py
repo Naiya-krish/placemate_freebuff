@@ -35,6 +35,9 @@ router = APIRouter(tags=["voice"])
 
 MAX_AUDIO_BYTES = 8 * 1024 * 1024  # ~3 minutes of webm/opus
 FILLERS = {"um", "uh", "erm", "like", "you know", "actually", "basically", "so yeah"}
+FILLER_PATTERNS = [
+    re.compile(rf"\b{re.escape(filler)}\b", re.IGNORECASE) for filler in sorted(FILLERS, key=len, reverse=True)
+]
 
 
 def delivery_metrics(text: str, *, duration_seconds: float, language: str) -> dict:
@@ -42,8 +45,7 @@ def delivery_metrics(text: str, *, duration_seconds: float, language: str) -> di
     words = re.findall(r"[\w']+", text, flags=re.UNICODE)
     seconds = max(1.0, duration_seconds)
     minutes = seconds / 60
-    lowered = text.lower()
-    fillers = sum(lowered.count(f" {filler} ") for filler in FILLERS)
+    fillers = sum(len(pattern.findall(text)) for pattern in FILLER_PATTERNS)
     sentences = [s for s in re.split(r"[.!?।]", text) if s.strip()]
     return {
         "words": len(words),

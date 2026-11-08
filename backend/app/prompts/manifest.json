@@ -105,6 +105,34 @@
       "tier": "cheap",
       "temperature": 0.4,
       "max_tokens": 500
+    },
+    "bridge_resume:v2": {
+      "version": "v2",
+      "file": "v2/bridge_resume.md",
+      "tier": "cheap",
+      "temperature": 0.2,
+      "max_tokens": 1800
+    },
+    "question_cards:v2": {
+      "version": "v2",
+      "file": "v2/question_cards.md",
+      "tier": "cheap",
+      "temperature": 0.4,
+      "max_tokens": 900
+    },
+    "roadmap_explanation:v2": {
+      "version": "v2",
+      "file": "v2/roadmap_explanation.md",
+      "tier": "cheap",
+      "temperature": 0.4,
+      "max_tokens": 300
+    },
+    "roadmap_summary:v2": {
+      "version": "v2",
+      "file": "v2/roadmap_summary.md",
+      "tier": "cheap",
+      "temperature": 0.4,
+      "max_tokens": 500
     }
   }
 }

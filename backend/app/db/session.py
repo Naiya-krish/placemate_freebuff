@@ -12,12 +12,20 @@ from app.core.config import settings
 
 connect_args: dict[str, object] = {}
 engine_kwargs: dict[str, object] = {"pool_pre_ping": True, "future": True}
+database_url = settings.resolved_database_url
 if settings.is_sqlite:
     connect_args["check_same_thread"] = False
-    if ":memory:" in settings.database_url or settings.database_url.endswith("sqlite://"):
+    if ":memory:" in database_url or database_url.endswith("sqlite://"):
         engine_kwargs["poolclass"] = StaticPool
+    else:
+        # Make sure the parent directory exists so a first run never fails.
+        from pathlib import Path as _Path
 
-engine = create_engine(settings.database_url, connect_args=connect_args, **engine_kwargs)
+        raw = database_url.split("sqlite:///", 1)[-1]
+        if raw and not raw.startswith(":"):
+            _Path(raw).parent.mkdir(parents=True, exist_ok=True)
+
+engine = create_engine(database_url, connect_args=connect_args, **engine_kwargs)
 
 if settings.is_sqlite:
 

@@ -304,9 +304,11 @@ def plan(
     dropped: list[str] = []
     used = 0
     for task in candidate:
-        if used + task.minutes <= capacity_minutes:
+        minutes = min(task.minutes, budget)
+        if used + minutes <= capacity_minutes:
+            task.minutes = minutes
             scheduled.append(task)
-            used += task.minutes
+            used += minutes
         else:
             dropped.append(task.title)
 
@@ -316,9 +318,19 @@ def plan(
     day_used = 0
     for index, task in enumerate(scheduled):
         task.ord = index
+        # A task longer than the whole daily budget is capped so no single day
+        # ever exceeds what the student committed to.
+        if task.minutes > budget:
+            task.minutes = budget
         if day_used + task.minutes > budget:
-            day = min(day + timedelta(days=1), effective_deadline)
+            if day >= effective_deadline:
+                # The calendar is full: stop adding rather than overloading the
+                # last day. The dropped list is reported to the student.
+                dropped.append(task.title)
+                continue
+            day += timedelta(days=1)
             day_used = 0
+        task.minutes = min(task.minutes, budget)
         task.due_date = day
         day_used += task.minutes
         # Keep the task inside its phase window where the calendar allows it.
@@ -336,6 +348,8 @@ def plan(
         )
     if any(row.claimed_only for row in proficiency.values()):
         notes.append("Skills listed only on your resume are marked 'claimed, unverified' until a test supports them.")
+    # Only tasks that were actually placed are returned.
+    scheduled = [task for task in scheduled if task.due_date is not None]
     return PlanResult(
         tasks=scheduled,
         readiness=readiness,

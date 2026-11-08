@@ -199,9 +199,8 @@ def coding_problems(user: CurrentUser, db: DbSession) -> list[dict]:
 @router.post("/coding/run", response_model=RunCodeOut)
 @limiter.limit(settings.rate_limit_code_run)
 def run_code(request: Request, payload: RunCodeIn, user: CurrentUser, db: DbSession) -> dict:
+    # Read at request time so an operator kill-switch takes effect immediately.
     require_flag("CODING_TESTS_ENABLED")
-    if not is_enabled("CODING_TESTS_ENABLED"):
-        raise NotFoundError()
     return assessments.run_code(
         db,
         user,

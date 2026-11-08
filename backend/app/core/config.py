@@ -214,15 +214,17 @@ class Settings(BaseSettings):
         return dict(self.feature_flags)
 
     def flag(self, name: str) -> bool:
-        """Resolve a feature flag: explicit env attribute wins, else the table."""
-        upper = name.upper()
-        if upper in self.feature_flags and upper not in self.model_fields_set:
-            return bool(self.feature_flags[upper])
+        """Resolve a feature flag from the explicit boolean attribute.
+
+        Each flag exists as a real ``bool`` field so an operator can flip it at
+        runtime (kill switch) and the value is read on every request. The
+        ``feature_flags`` table is only a fallback for names with no attribute.
+        """
         attr = name.lower()
         if attr in type(self).model_fields:
             return bool(getattr(self, attr))
-        if upper in self.feature_flags:
-            return bool(self.feature_flags[upper])
+        if name.upper() in self.feature_flags:
+            return bool(self.feature_flags[name.upper()])
         return False
 
     @property
@@ -232,6 +234,24 @@ class Settings(BaseSettings):
     @property
     def is_sqlite(self) -> bool:
         return self.database_url.startswith("sqlite")
+
+    @property
+    def resolved_database_url(self) -> str:
+        """Anchor relative SQLite paths at the project root.
+
+        A CLI script started from ``placemate/`` and the API started from
+        ``placemate/backend/`` must both find the same database file.
+        """
+        url = self.database_url
+        if not url.startswith("sqlite"):
+            return url
+        prefix = "sqlite:///"
+        if not url.startswith(prefix):
+            return url
+        raw = url[len(prefix) :]
+        if not raw or raw == ":memory:" or Path(raw).is_absolute():
+            return url
+        return prefix + str((PROJECT_ROOT / raw).resolve()).replace("\\", "/")
 
     @property
     def is_production(self) -> bool:
