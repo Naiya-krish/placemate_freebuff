@@ -221,3 +221,217 @@ def activate_rubric(rubric_id: uuid.UUID, repo: Repo, db: DbSession) -> RubricVe
     db.commit()
     db.refresh(rubric)
     return rubric
+
+
+# --------------------------------------------------------------------------- #
+# Content gate, calibration and console settings (launch L6)
+# --------------------------------------------------------------------------- #
+@router.get("/content-gate")
+def content_gate(repo: Repo, db: DbSession) -> dict:
+    """Every placeholder question, resource or role profile still unreviewed."""
+    from app.services.seeding import placeholder_question_report
+
+    items = [
+        item
+        for item in placeholder_question_report(db)
+        if item["college_id"] in (None, str(repo.college_id))
+    ]
+    by_kind: dict[str, int] = {}
+    for item in items:
+        by_kind[item["kind"]] = by_kind.get(item["kind"], 0) + 1
+    return {
+        "total": len(items),
+        "by_kind": by_kind,
+        "items": items[:200],
+        "production_blocks_drafts": True,
+        "message": (
+            "Production scoring rounds only use questions with status=reviewed. "
+            "Review each item with a mentor before turning assessment mode on."
+        ),
+    }
+
+
+@router.post("/content-gate/review")
+def review_content(payload: dict, repo: Repo, db: DbSession, user: AdminUser) -> dict:
+    from datetime import UTC, datetime
+
+    from app.models.enums import QuestionStatus
+    from app.models.question import QuestionBank
+    from app.models.roadmap import LearningResource, RoleProfile
+
+    kind = payload.get("kind")
+    try:
+        subject_id = uuid.UUID(str(payload.get("subject_id")))
+    except (ValueError, TypeError) as exc:
+        raise ApiError(422, "subject_id must be a UUID", "invalid_subject") from exc
+    decision = payload.get("decision", "approve")
+    if kind == "question":
+        row = db.get(QuestionBank, subject_id)
+        if row is None:
+            raise NotFoundError("Question not found")
+        row.status = (
+            QuestionStatus.REVIEWED.value if decision == "approve" else QuestionStatus.RETIRED.value
+        )
+        row.reviewed_by = user.id
+        row.reviewed_at = datetime.now(UTC)
+    elif kind == "resource":
+        row = repo.get_or_404(LearningResource, subject_id, "Resource not found")
+        row.reviewer_id = user.id
+        row.is_active = decision == "approve"
+        row.last_reviewed = datetime.now(UTC).date()
+    elif kind == "role_profile":
+        row = repo.get_or_404(RoleProfile, subject_id, "Role not found")
+        row.reviewed_by = user.id
+        row.reviewed_at = datetime.now(UTC)
+    else:
+        raise ApiError(422, "Unknown content kind", "invalid_kind")
+    db.commit()
+    return {"status": "reviewed", "decision": decision}
+
+
+@router.get("/calibration-sets")
+def calibration_sets(repo: Repo, db: DbSession) -> list[dict]:
+    from app.models.human import MentorCalibrationSet
+
+    rows = repo.query(MentorCalibrationSet).order_by(MentorCalibrationSet.created_at.desc()).all()
+    return [
+        {
+            "id": str(row.id),
+            "name": row.name,
+            "rubric_version": row.rubric_version,
+            "items": len(row.items or []),
+            "pass_threshold": row.pass_threshold,
+            "is_active": row.is_active,
+        }
+        for row in rows
+    ]
+
+
+@router.post("/calibration-sets", status_code=201)
+def create_calibration_set(payload: dict, repo: Repo, db: DbSession) -> dict:
+    from app.models.human import MentorCalibrationSet
+
+    row = MentorCalibrationSet(
+        college_id=repo.college_id,
+        name=str(payload.get("name", "Calibration set"))[:120],
+        rubric_version=str(payload.get("rubric_version", "v2"))[:32],
+        items=payload.get("items", []),
+        pass_threshold=float(payload.get("pass_threshold", 0.6)),
+    )
+    repo.add(row)
+    db.commit()
+    return {"id": str(row.id)}
+
+
+@router.get("/settings")
+def read_settings(repo: Repo, db: DbSession) -> list[dict]:
+    from app.models.compliance import SystemSetting
+
+    rows = (
+        repo.query(SystemSetting)
+        .order_by(SystemSetting.key.asc())
+        .all()
+    )
+    return [
+        {
+            "key": row.key,
+            "value": row.value,
+            "description": row.description,
+            "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+        }
+        for row in rows
+    ]
+
+
+@router.put("/settings/{key}")
+def write_setting(key: str, payload: dict, repo: Repo, db: DbSession, user: AdminUser) -> dict:
+    from app.models.compliance import SystemSetting
+
+    row = repo.query(SystemSetting).filter(SystemSetting.key == key).one_or_none()
+    if row is None:
+        row = SystemSetting(college_id=repo.college_id, key=key[:80])
+        repo.add(row)
+    row.value = payload.get("value", {})
+    row.description = str(payload.get("description", ""))[:500]
+    row.updated_by = user.id
+    db.commit()
+    return {"key": row.key, "value": row.value}
+
+
+@router.get("/review-queues")
+def review_queues(repo: Repo, db: DbSession) -> dict:
+    """Human review queues: disagreements, disputes, integrity and conduct."""
+    from sqlalchemy import func
+
+    from app.models.assessment import IntegrityFlag
+    from app.models.compliance import DisputeRequest
+    from app.models.human import ConductReport, ReviewRequest
+
+    return {
+        "disagreements": repo.query(ReviewRequest)
+        .filter(ReviewRequest.disagreement_flag.is_(True), ReviewRequest.status == "submitted")
+        .count(),
+        "pending_reviews": repo.query(ReviewRequest)
+        .filter(ReviewRequest.status.in_(["queued", "assigned"]))
+        .count(),
+        "open_disputes": repo.query(DisputeRequest)
+        .filter(DisputeRequest.status == "open")
+        .count(),
+        "open_integrity_flags": repo.query(IntegrityFlag)
+        .filter(IntegrityFlag.review_status.in_(["open", "contested"]))
+        .count(),
+        "open_conduct_reports": repo.query(ConductReport)
+        .filter(ConductReport.status == "open")
+        .count(),
+        "flagged_questions": int(
+            db.query(func.count(QuestionBank.id))
+            .filter(QuestionBank.status == "flagged")
+            .scalar()
+            or 0
+        ),
+        "aggregate_only": True,
+    }
+
+
+@router.post("/calibration/status")
+def calibration_status(payload: dict, user: AdminUser, db: DbSession) -> dict:
+    """Only an admin sets CALIBRATION_PASSED after reading the report."""
+    from app.models.compliance import SystemSetting
+
+    passed = bool(payload.get("passed", False))
+    setting = SystemSetting(
+        college_id=user.college_id,
+        key="CALIBRATION_PASSED",
+        value={"passed": passed},
+        description=str(payload.get("note", ""))[:500],
+        updated_by=user.id,
+    )
+    db.add(setting)
+    db.commit()
+    return {
+        "passed": passed,
+        "note": (
+            "The 'being calibrated' banner reflects this value from the next restart. "
+            "Env var CALIBRATION_PASSED stays the authoritative switch."
+        ),
+    }
+
+
+@router.get("/demo-data")
+def demo_data_check(db: DbSession, user: AdminUser) -> dict:
+    """Is this database still carrying seeded demo accounts?"""
+    from sqlalchemy import func
+
+    from app.models.user import User
+
+    count = (
+        db.query(func.count(User.id))
+        .filter(func.lower(User.email).like("%@placemate.dev"))
+        .scalar()
+        or 0
+    )
+    return {
+        "demo_accounts": int(count),
+        "production_safe": count == 0,
+        "fix": "Run `python scripts/cleanup_demo_data.py --yes` before setting ENV=production.",
+    }

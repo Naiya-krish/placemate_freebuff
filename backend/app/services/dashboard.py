@@ -61,6 +61,11 @@ def latest_analysis(db: Session, user: User) -> ResumeAnalysis | None:
 
 
 def compute_readiness(interview_score: float | None, resume_score: int | None) -> int:
+    """Legacy helper kept for tests. New code uses ``services.readiness``.
+
+    The formula moved to a versioned, componentised module so aptitude and
+    coding results can join later without changing behaviour elsewhere.
+    """
     if interview_score is not None and resume_score is not None:
         return round(interview_score * 0.7 + resume_score * 0.3)
     if interview_score is not None:
@@ -156,6 +161,9 @@ def build_student_dashboard(db: Session, user: User, college: College | None) ->
     analysis = latest_analysis(db, user)
     latest = interviews[0] if interviews else None
     previous = interviews[1] if len(interviews) > 1 else None
+    from app.services import readiness as readiness_service
+
+    readiness_result = readiness_service.compute(db, user)
     resume_count = (
         db.query(Resume)
         .filter(Resume.user_id == user.id, Resume.college_id == user.college_id)
@@ -165,10 +173,7 @@ def build_student_dashboard(db: Session, user: User, college: College | None) ->
         round(latest.overall_score) if latest and latest.overall_score is not None else None
     )
     resume_score = analysis.score if analysis else None
-    readiness = compute_readiness(
-        float(latest.overall_score) if latest and latest.overall_score is not None else None,
-        resume_score,
-    )
+    readiness = readiness_result.value
     if latest and latest.overall_score is not None:
         previous_readiness = compute_readiness(
             float(previous.overall_score)
@@ -178,8 +183,7 @@ def build_student_dashboard(db: Session, user: User, college: College | None) ->
         )
     else:
         previous_readiness = 0
-    delta = readiness - previous_readiness if (latest or analysis) else 0
-    delta = delta if latest else 0
+    delta = readiness - previous_readiness if latest else 0
 
     radar = _radar(latest, analysis)
     skill_gaps: list[str] = []
@@ -229,7 +233,7 @@ def build_student_dashboard(db: Session, user: User, college: College | None) ->
 
     placement_date: date | None = college.placement_date if college else None
     days_to_placement = (placement_date - date.today()).days if placement_date else None
-    band = "interview-ready" if readiness >= 70 else "building" if readiness >= 40 else "starting"
+    band = readiness_result.band
     return StudentDashboard(
         readiness=readiness,
         readiness_delta=delta,
@@ -257,4 +261,97 @@ def build_student_dashboard(db: Session, user: User, college: College | None) ->
         completed_interviews=len(interviews),
         total_interviews=db.query(Interview).filter(Interview.user_id == user.id).count(),
         skill_gaps=skill_gaps,
+        readiness_components=readiness_result.components,
+        readiness_formula_version=readiness_result.formula_version,
+        roadmap=_roadmap_summary(db, user),
+        human_reviews=_human_review_summary(db, user),
+        badges_pending=[b.key for b in badges if not b.earned][:2],
+        assessment_scores=_assessment_scores(db, user),
     )
+
+
+def _roadmap_summary(db: Session, user: User) -> dict | None:
+    from app.core.flags import is_enabled
+
+    if not is_enabled("ROADMAP_ENABLED"):
+        return None
+    from app.models.roadmap import RoadmapPlan, RoadmapTask
+
+    plan = (
+        db.query(RoadmapPlan)
+        .filter(RoadmapPlan.user_id == user.id, RoadmapPlan.status == "active")
+        .order_by(RoadmapPlan.created_at.desc())
+        .first()
+    )
+    if plan is None:
+        return None
+    today_tasks = (
+        db.query(RoadmapTask)
+        .filter(
+            RoadmapTask.plan_id == plan.id,
+            RoadmapTask.status == "pending",
+            RoadmapTask.due_date <= date.today(),
+        )
+        .count()
+    )
+    return {
+        "role": plan.role_slug,
+        "readiness": plan.readiness,
+        "confidence": plan.confidence,
+        "tasks_due": today_tasks,
+        "deadline": plan.deadline.isoformat() if plan.deadline else None,
+    }
+
+
+def _human_review_summary(db: Session, user: User) -> dict:
+    from app.core.flags import is_enabled
+
+    if not is_enabled("HUMAN_MOCK_ENABLED"):
+        return {}
+    from app.models.human import HumanScore, ReviewRequest
+
+    pending = (
+        db.query(ReviewRequest)
+        .filter(
+            ReviewRequest.student_id == user.id,
+            ReviewRequest.status.in_(["queued", "assigned"]),
+        )
+        .count()
+    )
+    latest = (
+        db.query(HumanScore)
+        .filter(HumanScore.student_id == user.id, HumanScore.source != "peer")
+        .order_by(HumanScore.created_at.desc())
+        .first()
+    )
+    return {
+        "pending": pending,
+        "latest_overall": latest.overall if latest else None,
+        "latest_source": latest.source if latest else None,
+    }
+
+
+def _assessment_scores(db: Session, user: User) -> list[dict]:
+    from app.core.flags import is_enabled
+
+    if not (is_enabled("APTITUDE_ENABLED") or is_enabled("CODING_TESTS_ENABLED")):
+        return []
+    from app.models.assessment import Assessment, AssessmentAttempt
+
+    rows = (
+        db.query(AssessmentAttempt, Assessment)
+        .join(Assessment, Assessment.id == AssessmentAttempt.assessment_id)
+        .filter(AssessmentAttempt.user_id == user.id, AssessmentAttempt.status == "graded")
+        .order_by(AssessmentAttempt.submitted_at.desc())
+        .limit(5)
+        .all()
+    )
+    return [
+        {
+            "kind": assessment.kind,
+            "title": assessment.title,
+            "percent": round(float(attempt.score or 0) / max(1.0, float(attempt.max_score or 1)) * 100),
+            "completed_at": attempt.submitted_at.isoformat() if attempt.submitted_at else None,
+        }
+        for attempt, assessment in rows
+    ]

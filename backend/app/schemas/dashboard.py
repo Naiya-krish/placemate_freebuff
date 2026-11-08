@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
+from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class RadarPoint(BaseModel):
@@ -39,6 +40,12 @@ class HistoryItem(BaseModel):
 
 class StudentDashboard(BaseModel):
     readiness: int
+    readiness_components: dict[str, Any] = Field(default_factory=dict)
+    readiness_formula_version: str = "readiness-v2"
+    roadmap: dict[str, Any] | None = None
+    human_reviews: dict[str, Any] = Field(default_factory=dict)
+    badges_pending: list[str] = Field(default_factory=list)
+    assessment_scores: list[dict[str, Any]] = Field(default_factory=list)
     readiness_delta: int
     band: str
     has_resume: bool

@@ -22,7 +22,10 @@ from app.schemas.officer import (
     OfficerStudentRow,
     WeakSkill,
 )
-from app.services.dashboard import compute_readiness, latest_analysis
+from app.core.flags import is_enabled
+from app.services import aggregation as aggregate
+from app.services import readiness
+from app.services.dashboard import latest_analysis
 from app.services.defaults import ensure_default_rubric
 
 
@@ -62,21 +65,14 @@ def overview(db: Session, college: College) -> OfficerOverview:
 
     readiness_by_user: dict[uuid.UUID, int] = {}
     for student in students:
-        latest_interview = latest_interview_by_user.get(student.id)
-        latest_analysis_row = latest_analysis_by_user.get(student.id)
-        score = compute_readiness(
-            float(latest_interview.overall_score)
-            if latest_interview and latest_interview.overall_score is not None
-            else None,
-            latest_analysis_row.score if latest_analysis_row else None,
-        )
-        if score > 0:
-            readiness_by_user[student.id] = score
+        result = readiness.compute(db, student)
+        if result.value > 0:
+            readiness_by_user[student.id] = result.value
 
     criteria_labels = [str(c["label"]) for c in rubric.criteria]
     criteria_keys = [str(c["key"]) for c in rubric.criteria]
     branches = sorted({student.branch or "Unassigned" for student in students})
-    heatmap: list[HeatmapCell] = []
+    heatmap_raw: list[HeatmapCell] = []
     for branch in branches:
         branch_students = [s for s in students if (s.branch or "Unassigned") == branch]
         branch_interviews = [
@@ -90,7 +86,7 @@ def overview(db: Session, college: College) -> OfficerOverview:
                 for item in interview.rubric_scores or []:
                     if item.get("key") == key:
                         values.append(int(item.get("score", 0)) * 10)
-            heatmap.append(
+            heatmap_raw.append(
                 HeatmapCell(
                     branch=branch,
                     criterion=label,
@@ -98,6 +94,13 @@ def overview(db: Session, college: College) -> OfficerOverview:
                     students=len(branch_students),
                 )
             )
+    suppression = aggregate.suppress_rows(
+        [cell.model_dump() for cell in heatmap_raw],
+        count_key="students",
+        value_keys=("value",),
+        group_key="branch",
+    )
+    heatmap = [HeatmapCell(**row) for row in suppression.rows]
 
     total_students = len(students)
     active_cutoff = date.today() - timedelta(days=30)
@@ -185,23 +188,33 @@ def overview(db: Session, college: College) -> OfficerOverview:
         branch_readiness = [
             readiness_by_user[s.id] for s in branch_students if s.id in readiness_by_user
         ]
+        hide = not aggregate.can_show_group(len(branch_students))
         batch_rows.append(
             BatchRow(
                 branch=branch,
                 students=len(branch_students),
-                readiness=round(sum(branch_readiness) / len(branch_readiness))
-                if branch_readiness
-                else 0,
-                interviews=len(
-                    [i for i in interviews if i.user_id in {s.id for s in branch_students}]
+                readiness=None
+                if hide
+                else (
+                    round(sum(branch_readiness) / len(branch_readiness))
+                    if branch_readiness
+                    else 0
                 ),
-                resumes=len([r for r in resumes if r.user_id in {s.id for s in branch_students}]),
+                interviews=None
+                if hide
+                else len([i for i in interviews if i.user_id in {s.id for s in branch_students}]),
+                resumes=None
+                if hide
+                else len([r for r in resumes if r.user_id in {s.id for s in branch_students}]),
+                suppressed=hide,
             )
         )
 
     student_rows: list[OfficerStudentRow] = []
+    # Consent comes from the ledger (immediate revocation), not a cached boolean.
+    ledger = _consent_lookup(db, [s.id for s in students])
     for student in sorted(students, key=lambda s: readiness_by_user.get(s.id, 0), reverse=True):
-        consented = bool(student.consent_share_analytics)
+        consented = ledger.get(student.id, False)
         student_interviews = [i for i in interviews if i.user_id == student.id]
         student_rows.append(
             OfficerStudentRow(
@@ -237,7 +250,63 @@ def overview(db: Session, college: College) -> OfficerOverview:
         batch_comparison=batch_rows,
         students=student_rows,
         generated_at=datetime.now(UTC).isoformat(),
+        min_group_size=aggregate.min_group_size(),
+        suppressed_cells=suppression.suppressed_cells,
+        suppression_note=(
+            f"Cells built from fewer than {aggregate.min_group_size()} students are hidden."
+            if suppression.suppressed_cells
+            else ""
+        ),
+        readiness_formula=readiness.READINESS_VERSION,
+        engagement=_engagement(db, college.id),
+        assessment_summary=_assessment_summary(db, college.id),
     )
+
+
+def _consent_lookup(db: Session, user_ids: list) -> dict:
+    """Latest college-visibility decision per student (revocation is immediate)."""
+    from app.models.compliance import ConsentRecord
+
+    if not user_ids:
+        return {}
+    rows = (
+        db.query(ConsentRecord)
+        .filter(
+            ConsentRecord.user_id.in_(user_ids),
+            ConsentRecord.purpose.in_(["college_visibility", "analytics_sharing"]),
+        )
+        .order_by(ConsentRecord.created_at.asc())
+        .all()
+    )
+    latest: dict = {}
+    for row in rows:
+        # A revoke on either purpose withdraws visibility.
+        if row.purpose == "college_visibility" or not row.granted:
+            latest[row.user_id] = bool(row.granted and row.purpose == "college_visibility")
+    return latest
+
+
+def _engagement(db: Session, college_id) -> dict[str, int]:
+    if not is_enabled("ANALYTICS_ENABLED"):
+        return {}
+    try:
+        from app.services.analytics_events import funnel_metric
+
+        metric = funnel_metric(db, college_id)
+        return {key: int(value) for key, value in metric.items()}
+    except Exception:  # noqa: BLE001 - analytics must never break the dashboard
+        return {}
+
+
+def _assessment_summary(db: Session, college_id) -> list[dict]:
+    if not (is_enabled("APTITUDE_ENABLED") or is_enabled("CODING_TESTS_ENABLED")):
+        return []
+    try:
+        from app.services.assessments import assessment_analytics
+
+        return assessment_analytics(db, college_id)
+    except Exception:  # noqa: BLE001
+        return []
 
 
 def _as_aware(moment: datetime) -> datetime:
