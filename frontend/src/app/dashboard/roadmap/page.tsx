@@ -12,7 +12,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input, Label } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { phase2Api } from "@/lib/api";
-import { useAuthStore } from "@/lib/auth-store";
 import { useFlag } from "@/lib/flags";
 import type { Roadmap, RoadmapRole, RoadmapTask } from "@/lib/types";
 import { useRequireAuth } from "@/hooks/use-session";

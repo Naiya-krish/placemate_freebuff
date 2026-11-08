@@ -75,7 +75,9 @@ class TrackCreate(BaseModel):
     target_roles: list[str] = Field(default_factory=list)
     dual_track: bool = False
     sub_tracks: list[dict[str, Any]] = Field(default_factory=list)
-    round_plan: list[dict[str, Any]] = Field(default_factory=lambda: [{"key": "main", "rounds": ["project", "technical", "hr"]}])
+    round_plan: list[dict[str, Any]] = Field(
+        default_factory=lambda: [{"key": "main", "rounds": ["project", "technical", "hr"]}]
+    )
     project_probe_mode: str = "general"
     roadmap_role_slug: str | None = None
     resume_rules: list[dict[str, Any]] = Field(default_factory=list)

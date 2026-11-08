@@ -105,9 +105,9 @@ SYNTHETIC = [
         "branch": "IT",
         "quality": "strong",
         "answer": (
-            "मैंने Kafka और Python consumer से ingestion pipeline बनाई। थ्रूपुट 1,200 events per "
-            "second मापा, poison messages देखकर dead-letter queue जोड़ा, trade-off 40ms latency था "
-            "जिसे हमने accept किया क्योंकि correctness ज़्यादा ज़रूरी थी।"
+            "à¤®à¥ˆà¤‚à¤¨à¥‡ Kafka à¤”à¤° Python consumer à¤¸à¥‡ ingestion pipeline à¤¬à¤¨à¤¾à¤ˆà¥¤ à¤¥à¥à¤°à¥‚à¤ªà¥à¤Ÿ 1,200 events per "
+            "second à¤®à¤¾à¤ªà¤¾, poison messages à¤¦à¥‡à¤–à¤•à¤° dead-letter queue à¤œà¥‹à¤¡à¤¼à¤¾, trade-off 40ms latency à¤¥à¤¾ "
+            "à¤œà¤¿à¤¸à¥‡ à¤¹à¤®à¤¨à¥‡ accept à¤•à¤¿à¤¯à¤¾ à¤•à¥à¤¯à¥‹à¤‚à¤•à¤¿ correctness à¤œà¤¼à¥à¤¯à¤¾à¤¦à¤¾ à¤œà¤¼à¤°à¥‚à¤°à¥€ à¤¥à¥€à¥¤"
         ),
     },
     {
@@ -117,9 +117,9 @@ SYNTHETIC = [
         "branch": "ECE",
         "quality": "strong",
         "answer": (
-            "আমি Kafka আর Python consumer দিয়ে ingestion pipeline বানিয়েছি। throughput 1,200 events "
-            "per second মেপেছি, poison messages দেখে dead-letter queue যোগ করেছি, trade-off ছিল 40ms "
-            "latency, যা আমরা মেনে নিয়েছি কারণ correctness বেশি জরুরি ছিল।"
+            "à¦†à¦®à¦¿ Kafka à¦†à¦° Python consumer à¦¦à¦¿à¦¯à¦¼à§‡ ingestion pipeline à¦¬à¦¾à¦¨à¦¿à¦¯à¦¼à§‡à¦›à¦¿à¥¤ throughput 1,200 events "
+            "per second à¦®à§‡à¦ªà§‡à¦›à¦¿, poison messages à¦¦à§‡à¦–à§‡ dead-letter queue à¦¯à§‹à¦— à¦•à¦°à§‡à¦›à¦¿, trade-off à¦›à¦¿à¦² 40ms "
+            "latency, à¦¯à¦¾ à¦†à¦®à¦°à¦¾ à¦®à§‡à¦¨à§‡ à¦¨à¦¿à¦¯à¦¼à§‡à¦›à¦¿ à¦•à¦¾à¦°à¦£ correctness à¦¬à§‡à¦¶à¦¿ à¦œà¦°à§à¦°à¦¿ à¦›à¦¿à¦²à¥¤"
         ),
     },
     {
@@ -154,7 +154,7 @@ def _pearson(xs: list[float], ys: list[float]) -> float:
     if len(xs) < 2 or len(xs) != len(ys):
         return 0.0
     mx, my = statistics.mean(xs), statistics.mean(ys)
-    numerator = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+    numerator = sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=False))
     dx = sum((x - mx) ** 2 for x in xs) ** 0.5
     dy = sum((y - my) ** 2 for y in ys) ** 0.5
     if not dx or not dy:
@@ -167,7 +167,6 @@ def run(samples: list[Sample], *, offline: bool = True) -> dict[str, Any]:
     from app.models.enums import Round
     from app.services.defaults import DEFAULT_CRITERIA, rubric_weights
     from app.services.llm.client import get_provider
-    from app.services.scoring import _candidate_corpus, _check_evidence  # noqa: PLC2701
 
     provider = get_provider()
     weights = rubric_weights(DEFAULT_CRITERIA)
@@ -198,8 +197,12 @@ def run(samples: list[Sample], *, offline: bool = True) -> dict[str, Any]:
     for row in rows:
         by_quality[row["quality"]].append(float(row["overall"]))
 
-    mixed = [float(r["technical"]) for r in rows if r["register"] == "hinglish" or r["language"] != "en"]
-    english = [float(r["technical"]) for r in rows if r["language"] == "en" and r["register"] == "formal"]
+    mixed = [
+        float(r["technical"]) for r in rows if r["register"] == "hinglish" or r["language"] != "en"
+    ]
+    english = [
+        float(r["technical"]) for r in rows if r["language"] == "en" and r["register"] == "formal"
+    ]
 
     return {
         "generated_on": date.today().isoformat(),
@@ -228,15 +231,17 @@ def run(samples: list[Sample], *, offline: bool = True) -> dict[str, Any]:
     }
 
 
-def _score_answer(provider: Any, answer: str, weights: dict[str, float], *, offline: bool) -> dict[str, Any]:
+def _score_answer(
+    provider: Any, answer: str, weights: dict[str, float], *, offline: bool
+) -> dict[str, Any]:
     """Score one answer with the real pipeline shape (3 samples, median)."""
     import statistics as stats
 
     from app.core.config import settings
+    from app.schemas.ai import RubricScoreAI
     from app.services.defaults import DEFAULT_CRITERIA
     from app.services.llm.base import LLMMessage
     from app.services.llm.client import parse_json_payload
-    from app.schemas.ai import RubricScoreAI
 
     prompt = (
         "Score this interview answer against the rubric.\n"

@@ -90,9 +90,7 @@ def replan(user: CurrentUser, db: DbSession) -> dict:
 def update_task(task_id: uuid.UUID, payload: TaskAction, user: CurrentUser, db: DbSession) -> dict:
     require_flag("ROADMAP_ENABLED")
     _student_only(user)
-    task = roadmap.update_task(
-        db, user, task_id, payload.status, snooze_days=payload.snooze_days
-    )
+    task = roadmap.update_task(db, user, task_id, payload.status, snooze_days=payload.snooze_days)
     return {
         "id": str(task.id),
         "status": task.status,

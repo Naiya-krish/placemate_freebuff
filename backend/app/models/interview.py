@@ -102,9 +102,7 @@ class InterviewTurn(Base):
     idempotency_key: Mapped[str | None] = mapped_column(String(64), index=True)
     source: Mapped[str] = mapped_column(String(20), default="text", nullable=False)
     edited: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    delivery_metrics: Mapped[dict[str, Any]] = mapped_column(
-        JSONType, default=dict, nullable=False
-    )
+    delivery_metrics: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
 
 
 class InterviewScore(Base):
@@ -131,9 +129,7 @@ class InterviewScore(Base):
     )
 
     # --- additions ---
-    evidence_check: Mapped[dict[str, Any]] = mapped_column(
-        JSONType, default=dict, nullable=False
-    )
+    evidence_check: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
     low_confidence_criteria: Mapped[list[str]] = mapped_column(
         JSONType, default=list, nullable=False
     )

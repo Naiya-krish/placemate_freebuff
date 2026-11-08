@@ -3,7 +3,17 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -53,16 +63,12 @@ class User(Base):
     # Locale: 'en' | 'hi' | 'bn'. Interview language may differ from UI language.
     locale: Mapped[str] = mapped_column(String(8), default="en", nullable=False)
     interview_language: Mapped[str] = mapped_column(String(8), default="en", nullable=False)
-    track_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("tracks.id", ondelete="SET NULL")
-    )
+    track_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tracks.id", ondelete="SET NULL"))
     branch_track: Mapped[str | None] = mapped_column(String(40))
     school_grade: Mapped[str | None] = mapped_column(String(40))
     year_of_study: Mapped[int | None] = mapped_column(Integer)
     date_of_birth: Mapped[date | None] = mapped_column(Date)
-    guardian_consent_recorded: Mapped[bool] = mapped_column(
-        Boolean, default=False, nullable=False
-    )
+    guardian_consent_recorded: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     age_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     # Accommodation: comma-separated signal names to suppress (accessibility).
     integrity_accommodations: Mapped[str] = mapped_column(Text, default="", nullable=False)

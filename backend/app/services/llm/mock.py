@@ -521,7 +521,7 @@ def _mock_score(variables: dict[str, Any]) -> dict[str, Any]:
 
 
 def _mock_feedback(variables: dict[str, Any]) -> dict[str, Any]:
-    scores = str(variables.get("scores_block", ""))
+    _scores = str(variables.get("scores_block", ""))
     transcript = str(variables.get("transcript", ""))
     sentences = _sentences(transcript)
     quote = sentences[0][:160] if sentences else "the transcript was short"
@@ -605,7 +605,7 @@ def _mock_gd_moderator(variables: dict[str, Any]) -> dict[str, Any]:
 def _mock_cards(variables: dict[str, Any]) -> dict[str, Any]:
     names = variables.get("project_names", []) or []
     cards = []
-    for index, name in enumerate(names[:4]):
+    for name in names[:4]:
         cards.append(
             {
                 "question": f"Walk me through {name}: what did you build and who used it?",

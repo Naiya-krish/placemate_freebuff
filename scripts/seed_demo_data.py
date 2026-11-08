@@ -26,14 +26,14 @@ except (AttributeError, ValueError):  # pragma: no cover - older interpreters
 
 from app.core.security import hash_password  # noqa: E402
 from app.db.session import SessionLocal  # noqa: E402
-from app.models.enums import InterviewStatus, Round, Role, Speaker  # noqa: E402
+from app.models.compliance import RubricAnchor  # noqa: E402
+from app.models.enums import InterviewStatus, Role, Round, Speaker  # noqa: E402
 from app.models.interview import Interview, InterviewScore, InterviewTurn  # noqa: E402
 from app.models.resume import Resume, ResumeAnalysis  # noqa: E402
 from app.models.rubric import RubricVersion  # noqa: E402
 from app.models.usage import UsageEvent  # noqa: E402
 from app.models.user import College, User  # noqa: E402
 from app.services.content import SEED_ANCHORS  # noqa: E402
-from app.models.compliance import RubricAnchor  # noqa: E402
 from app.services.defaults import (  # noqa: E402
     DEFAULT_CRITERIA,
     DEFAULT_RUBRIC_LABEL,
@@ -65,14 +65,46 @@ STUDENT_ROWS = [
 ]
 
 PROJECT_POOL = [
-    ("CampusRide", "A campus ride-sharing backend with live matching and fare estimates.", ["FastAPI", "PostgreSQL", "Redis"]),
-    ("InsightBoard", "A React analytics dashboard used by student clubs to track engagement.", ["React", "TypeScript", "SQL"]),
-    ("NeuralNotes", "A study-notes summariser fine-tuned on lecture transcripts.", ["Python", "PyTorch", "FastAPI"]),
-    ("GreenGrid", "An IoT energy monitor for hostel blocks with anomaly alerts.", ["Embedded C", "MQTT", "Python"]),
-    ("RouteOne", "A logistics route optimiser for a local delivery cooperative.", ["Python", "OR-Tools", "PostgreSQL"]),
-    ("SafeAlert", "A low-power wearable panic button with SMS fallback.", ["Embedded C", "GSM", "PCB Design"]),
-    ("SkillGraph", "A graph-based recommendation engine for peer learning.", ["Neo4j", "Python", "FastAPI"]),
-    ("CityPulse", "A public transport delay predictor from open transit feeds.", ["Python", "Pandas", "scikit-learn"]),
+    (
+        "CampusRide",
+        "A campus ride-sharing backend with live matching and fare estimates.",
+        ["FastAPI", "PostgreSQL", "Redis"],
+    ),
+    (
+        "InsightBoard",
+        "A React analytics dashboard used by student clubs to track engagement.",
+        ["React", "TypeScript", "SQL"],
+    ),
+    (
+        "NeuralNotes",
+        "A study-notes summariser fine-tuned on lecture transcripts.",
+        ["Python", "PyTorch", "FastAPI"],
+    ),
+    (
+        "GreenGrid",
+        "An IoT energy monitor for hostel blocks with anomaly alerts.",
+        ["Embedded C", "MQTT", "Python"],
+    ),
+    (
+        "RouteOne",
+        "A logistics route optimiser for a local delivery cooperative.",
+        ["Python", "OR-Tools", "PostgreSQL"],
+    ),
+    (
+        "SafeAlert",
+        "A low-power wearable panic button with SMS fallback.",
+        ["Embedded C", "GSM", "PCB Design"],
+    ),
+    (
+        "SkillGraph",
+        "A graph-based recommendation engine for peer learning.",
+        ["Neo4j", "Python", "FastAPI"],
+    ),
+    (
+        "CityPulse",
+        "A public transport delay predictor from open transit feeds.",
+        ["Python", "Pandas", "scikit-learn"],
+    ),
 ]
 
 SKILLS_BY_BRANCH = {
@@ -99,7 +131,9 @@ CRITERIA_IMPROVEMENTS = {
 }
 
 
-def _resume_text(name: str, branch: str, role: str, projects: list[tuple[str, str, list[str]]]) -> str:
+def _resume_text(
+    name: str, branch: str, role: str, projects: list[tuple[str, str, list[str]]]
+) -> str:
     skills = ", ".join(SKILLS_BY_BRANCH.get(branch, SKILLS_BY_BRANCH["CSE"]))
     lines = [
         name,
@@ -165,7 +199,12 @@ def _parsed(name: str, branch: str, projects: list[tuple[str, str, list[str]]]) 
             }
         ],
         "projects": [
-            {"name": name_, "description": desc, "tech": tech, "bullets": ["Built the core service", "Added tests"]}
+            {
+                "name": name_,
+                "description": desc,
+                "tech": tech,
+                "bullets": ["Built the core service", "Added tests"],
+            }
             for name_, desc, tech in projects
         ],
         "education": [
@@ -272,22 +311,67 @@ def seed() -> None:
             db.flush()
             return user
 
-        admin = add_user("admin@placemate.dev", "Dr. Nandita Bose", Role.ADMIN.value, "Administration", "Placement Head", consent=True)
-        add_user("officer@placemate.dev", "Vikram Desai", Role.OFFICER.value, "Placement Cell", "Placement Officer", consent=True)
-        student_user = add_user("student@placemate.dev", "Aarav Sharma", Role.STUDENT.value, "CSE", "Software Engineer", consent=True, xp=640, streak=5)
+        admin = add_user(
+            "admin@placemate.dev",
+            "Dr. Nandita Bose",
+            Role.ADMIN.value,
+            "Administration",
+            "Placement Head",
+            consent=True,
+        )
+        add_user(
+            "officer@placemate.dev",
+            "Vikram Desai",
+            Role.OFFICER.value,
+            "Placement Cell",
+            "Placement Officer",
+            consent=True,
+        )
+        student_user = add_user(
+            "student@placemate.dev",
+            "Aarav Sharma",
+            Role.STUDENT.value,
+            "CSE",
+            "Software Engineer",
+            consent=True,
+            xp=640,
+            streak=5,
+        )
 
         students: list[User] = [student_user]
-        for index, (name, branch, role, consent, xp, streak, _score, _interviews) in enumerate(STUDENT_ROWS):
+        for index, (name, branch, role, consent, xp, streak, _score, _interviews) in enumerate(
+            STUDENT_ROWS
+        ):
             if index == 0:
                 continue
             email = f"{name.lower().replace(' ', '.')}@example.edu"
-            students.append(add_user(email, name, Role.STUDENT.value, branch, role, consent=consent, xp=xp, streak=streak))
+            students.append(
+                add_user(
+                    email,
+                    name,
+                    Role.STUDENT.value,
+                    branch,
+                    role,
+                    consent=consent,
+                    xp=xp,
+                    streak=streak,
+                )
+            )
 
         now = datetime.now(UTC)
         monthly = now.strftime("%Y-%m")
         usage_total = 0.0
 
-        for index, (name, branch, role, _consent, _xp, _streak, resume_score, interview_scores) in enumerate(STUDENT_ROWS):
+        for index, (
+            name,
+            branch,
+            role,
+            _consent,
+            _xp,
+            _streak,
+            resume_score,
+            interview_scores,
+        ) in enumerate(STUDENT_ROWS):
             user = students[index]
             projects = [PROJECT_POOL[(index + offset) % len(PROJECT_POOL)] for offset in range(2)]
             text = _resume_text(name, branch, role, projects)
@@ -392,7 +476,13 @@ def seed() -> None:
                     college_id=college.id,
                     user_id=user.id,
                     resume_id=resume.id,
-                    role="swe" if "Engineer" in role or "Software" in role else "data" if "Data" in role else "core" if "Electronics" in role or "VLSI" in role else "product",
+                    role="swe"
+                    if "Engineer" in role or "Software" in role
+                    else "data"
+                    if "Data" in role
+                    else "core"
+                    if "Electronics" in role or "VLSI" in role
+                    else "product",
                     status=InterviewStatus.COMPLETED.value,
                     current_round=Round.HR.value,
                     current_index=3,
@@ -419,7 +509,13 @@ def seed() -> None:
                         "spread": 0.0,
                         "needs_review": False,
                         "rubric_label": DEFAULT_RUBRIC_LABEL,
-                        "evidence_check": {"checked": 5, "matched": 5, "dropped": 0, "ratio": 1.0, "low_confidence": []},
+                        "evidence_check": {
+                            "checked": 5,
+                            "matched": 5,
+                            "dropped": 0,
+                            "ratio": 1.0,
+                            "low_confidence": [],
+                        },
                         "low_confidence": [],
                     },
                     variance_flag=False,
@@ -498,7 +594,15 @@ def seed() -> None:
                     InterviewScore(
                         college_id=college.id,
                         interview_id=interview.id,
-                        samples=[{"criteria": criteria, "summary": "Demo sample", "strengths": [], "improvements": []}] * 3,
+                        samples=[
+                            {
+                                "criteria": criteria,
+                                "summary": "Demo sample",
+                                "strengths": [],
+                                "improvements": [],
+                            }
+                        ]
+                        * 3,
                         medians=criteria,
                         overall=overall,
                         spread=0.0,

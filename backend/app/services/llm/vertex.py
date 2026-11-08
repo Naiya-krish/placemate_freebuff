@@ -38,7 +38,7 @@ class VertexProvider:
             scopes = ["https://www.googleapis.com/auth/cloud-platform"]
             try:
                 self._credentials, detected_project = google.auth.default(scopes=scopes)
-                if not self.project:
+                if not self.project and detected_project:
                     self.project = detected_project
                 self._credentials.refresh(GoogleRequest())
             except Exception as exc:  # pragma: no cover - requires Google credentials
@@ -114,7 +114,9 @@ class VertexProvider:
                 finish = data["candidates"][0].get("finishReason", "")
             except (KeyError, IndexError):
                 pass
-            raise LLMProviderError(f"Vertex AI returned no candidate text ({finish or 'unknown'})") from exc
+            raise LLMProviderError(
+                f"Vertex AI returned no candidate text ({finish or 'unknown'})"
+            ) from exc
         usage = data.get("usageMetadata", {})
         return LLMResult(
             text=text,

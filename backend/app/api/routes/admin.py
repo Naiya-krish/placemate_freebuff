@@ -1,4 +1,4 @@
-﻿"""Admin console: colleges, question bank, rubric versions and usage."""
+"""Admin console: colleges, question bank, rubric versions and usage."""
 
 from __future__ import annotations
 
@@ -108,7 +108,9 @@ def create_college(payload: CollegeCreate, user: AdminUser, db: DbSession) -> Co
 
 
 @router.patch("/colleges/{college_id}", response_model=CollegeOut)
-def update_college(college_id: uuid.UUID, payload: CollegeUpdate, user: AdminUser, db: DbSession) -> College:
+def update_college(
+    college_id: uuid.UUID, payload: CollegeUpdate, user: AdminUser, db: DbSession
+) -> College:
     college = db.get(College, college_id)
     if college is None:
         raise NotFoundError("College not found")
@@ -134,7 +136,9 @@ def list_questions(
 
 
 @router.post("/questions", response_model=QuestionOut, status_code=201)
-def create_question(payload: QuestionCreate, user: AdminUser, repo: Repo, db: DbSession) -> QuestionBank:
+def create_question(
+    payload: QuestionCreate, user: AdminUser, repo: Repo, db: DbSession
+) -> QuestionBank:
     question = QuestionBank(
         college_id=None if payload.is_global else repo.college_id,
         role=payload.role,
@@ -189,7 +193,9 @@ def list_rubrics(user: AdminUser, repo: Repo) -> list[RubricVersion]:
 
 
 @router.post("/rubrics", response_model=RubricOut, status_code=201)
-def create_rubric(payload: RubricCreate, user: AdminUser, repo: Repo, db: DbSession) -> RubricVersion:
+def create_rubric(
+    payload: RubricCreate, user: AdminUser, repo: Repo, db: DbSession
+) -> RubricVersion:
     keys = [c.key for c in payload.criteria]
     if len(keys) != len(set(keys)):
         raise ApiError(422, "Rubric criterion keys must be unique", "invalid_rubric")
@@ -214,7 +220,9 @@ def create_rubric(payload: RubricCreate, user: AdminUser, repo: Repo, db: DbSess
 
 
 @router.post("/rubrics/{rubric_id}/activate", response_model=RubricOut)
-def activate_rubric(rubric_id: uuid.UUID, user: AdminUser, repo: Repo, db: DbSession) -> RubricVersion:
+def activate_rubric(
+    rubric_id: uuid.UUID, user: AdminUser, repo: Repo, db: DbSession
+) -> RubricVersion:
     rubric = repo.get_or_404(RubricVersion, rubric_id, "Rubric not found")
     repo.query(RubricVersion).update({"is_active": False})
     rubric.is_active = True
@@ -327,11 +335,7 @@ def create_calibration_set(payload: dict, user: AdminUser, repo: Repo, db: DbSes
 def read_settings(user: AdminUser, repo: Repo, db: DbSession) -> list[dict]:
     from app.models.compliance import SystemSetting
 
-    rows = (
-        repo.query(SystemSetting)
-        .order_by(SystemSetting.key.asc())
-        .all()
-    )
+    rows = repo.query(SystemSetting).order_by(SystemSetting.key.asc()).all()
     return [
         {
             "key": row.key,
@@ -374,9 +378,7 @@ def review_queues(user: AdminUser, repo: Repo, db: DbSession) -> dict:
         "pending_reviews": repo.query(ReviewRequest)
         .filter(ReviewRequest.status.in_(["queued", "assigned"]))
         .count(),
-        "open_disputes": repo.query(DisputeRequest)
-        .filter(DisputeRequest.status == "open")
-        .count(),
+        "open_disputes": repo.query(DisputeRequest).filter(DisputeRequest.status == "open").count(),
         "open_integrity_flags": repo.query(IntegrityFlag)
         .filter(IntegrityFlag.review_status.in_(["open", "contested"]))
         .count(),
@@ -384,9 +386,7 @@ def review_queues(user: AdminUser, repo: Repo, db: DbSession) -> dict:
         .filter(ConductReport.status == "open")
         .count(),
         "flagged_questions": int(
-            db.query(func.count(QuestionBank.id))
-            .filter(QuestionBank.status == "flagged")
-            .scalar()
+            db.query(func.count(QuestionBank.id)).filter(QuestionBank.status == "flagged").scalar()
             or 0
         ),
         "aggregate_only": True,

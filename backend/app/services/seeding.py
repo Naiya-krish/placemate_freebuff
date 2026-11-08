@@ -23,7 +23,6 @@ from app.models.roadmap import (
     RoleProfile,
     RoleSkill,
     Skill,
-    SkillAssessmentLink,
     SkillPrerequisite,
 )
 from app.models.track import Track, TrackQuestionSet, TrackRubric
@@ -130,8 +129,7 @@ def seed_roadmap(db: Session, college: College) -> dict[str, int]:
         s.slug: s for s in db.query(Skill).filter(Skill.college_id == college.id).all()
     }
     role_by_slug: dict[str, RoleProfile] = {
-        r.slug: r
-        for r in db.query(RoleProfile).filter(RoleProfile.college_id == college.id).all()
+        r.slug: r for r in db.query(RoleProfile).filter(RoleProfile.college_id == college.id).all()
     }
     resource_count = 0
     for spec in SEED_ROLES:
@@ -201,8 +199,8 @@ def seed_roadmap(db: Session, college: College) -> dict[str, int]:
                     )
     # Resources
     for spec in SEED_RESOURCES:
-        skill = skills_by_slug.get(spec["skill"])
-        exists = (
+        skill_row = skills_by_slug.get(spec["skill"])
+        resource_exists = (
             db.query(LearningResource)
             .filter(
                 LearningResource.college_id == college.id,
@@ -210,11 +208,11 @@ def seed_roadmap(db: Session, college: College) -> dict[str, int]:
             )
             .one_or_none()
         )
-        if exists is None:
+        if resource_exists is None:
             db.add(
                 LearningResource(
                     college_id=college.id,
-                    skill_id=skill.id if skill else None,
+                    skill_id=skill_row.id if skill_row else None,
                     title=spec["title"],
                     url=spec["url"],
                     kind=spec["kind"],
@@ -235,7 +233,7 @@ def seed_roadmap(db: Session, college: College) -> dict[str, int]:
 def seed_assessments(db: Session, college: College) -> dict[str, int]:
     created_q = 0
     for spec in SEED_APTITUDE:
-        exists = (
+        aptitude_exists = (
             db.query(AptitudeQuestion)
             .filter(
                 AptitudeQuestion.college_id == college.id,
@@ -243,7 +241,7 @@ def seed_assessments(db: Session, college: College) -> dict[str, int]:
             )
             .one_or_none()
         )
-        if exists:
+        if aptitude_exists is not None:
             continue
         db.add(
             AptitudeQuestion(
@@ -260,14 +258,14 @@ def seed_assessments(db: Session, college: College) -> dict[str, int]:
         created_q += 1
     created_p = 0
     for spec in SEED_CODING:
-        exists = (
+        problem_exists = (
             db.query(CodingProblem)
             .filter(CodingProblem.slug == spec["slug"], CodingProblem.college_id == college.id)
             .one_or_none()
         )
-        if exists:
+        if problem_exists is not None:
             continue
-        problem = CodingProblem(
+        problem_row = CodingProblem(
             college_id=college.id,
             slug=spec["slug"],
             title=spec["title"],
@@ -276,13 +274,13 @@ def seed_assessments(db: Session, college: College) -> dict[str, int]:
             difficulty=spec["difficulty"],
             starter_code=spec["starter_code"],
         )
-        db.add(problem)
+        db.add(problem_row)
         db.flush()
         for case in spec["tests"]:
             db.add(
                 TestCase(
                     college_id=college.id,
-                    problem_id=problem.id,
+                    problem_id=problem_row.id,
                     stdin=case["stdin"],
                     expected_stdout=case["expected_stdout"],
                     hidden=case["hidden"],
@@ -318,11 +316,7 @@ def seed_gd_topics(db: Session, college: College) -> int:
 
 
 def seed_mentor(db: Session, college: College, *, email: str = "mentor@placemate.dev") -> User:
-    user = (
-        db.query(User)
-        .filter(User.college_id == college.id, User.email == email)
-        .one_or_none()
-    )
+    user = db.query(User).filter(User.college_id == college.id, User.email == email).one_or_none()
     if user is not None:
         return user
     user = User(
@@ -352,9 +346,7 @@ def seed_mentor(db: Session, college: College, *, email: str = "mentor@placemate
     db.add(profile)
     # Calibration set: five pre-scored sample interviews referenced by id slots.
     if not (
-        db.query(MentorCalibrationSet)
-        .filter(MentorCalibrationSet.college_id == college.id)
-        .first()
+        db.query(MentorCalibrationSet).filter(MentorCalibrationSet.college_id == college.id).first()
     ):
         db.add(
             MentorCalibrationSet(
@@ -362,7 +354,11 @@ def seed_mentor(db: Session, college: College, *, email: str = "mentor@placemate
                 name="Mentor onboarding calibration (5 samples)",
                 rubric_version="v2",
                 items=[
-                    {"slot": index, "expected_overall": 40 + index * 10, "transcript_ref": f"sample-{index + 1}"}
+                    {
+                        "slot": index,
+                        "expected_overall": 40 + index * 10,
+                        "transcript_ref": f"sample-{index + 1}",
+                    }
                     for index in range(5)
                 ],
                 pass_threshold=0.6,
@@ -402,9 +398,7 @@ def placeholder_question_report(db: Session) -> list[dict[str, Any]]:
     """Content-gate report: every unreviewed question, skill or resource."""
     items: list[dict[str, Any]] = []
     for question in (
-        db.query(QuestionBank)
-        .filter(QuestionBank.status != QuestionStatus.REVIEWED.value)
-        .all()
+        db.query(QuestionBank).filter(QuestionBank.status != QuestionStatus.REVIEWED.value).all()
     ):
         items.append(
             {

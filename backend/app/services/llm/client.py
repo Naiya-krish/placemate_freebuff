@@ -105,8 +105,7 @@ class LLMClient:
                 LLMMessage(
                     role="user",
                     content=(
-                        "Previous response was invalid: "
-                        f"{correction}. Return only corrected JSON."
+                        f"Previous response was invalid: {correction}. Return only corrected JSON."
                     ),
                 )
             )
@@ -122,7 +121,9 @@ class LLMClient:
                 variables=variables,
             )
         except CircuitOpenError as exc:
-            raise AIOutputError("The AI service is busy right now. Please retry in a minute.") from exc
+            raise AIOutputError(
+                "The AI service is busy right now. Please retry in a minute."
+            ) from exc
         record_usage(
             self.db, self.user, feature=self.feature, result=result, prompt_version=spec.version
         )

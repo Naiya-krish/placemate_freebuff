@@ -61,12 +61,10 @@ def weighted_kappa(ai: list[int], human: list[int], weights: str = "quadratic") 
         return 1 - (distance**2 if weights == "quadratic" else distance)
 
     n = len(ai)
-    observed = sum(w(a, h) for a, h in zip(ai, human)) / n
+    observed = sum(w(a, h) for a, h in zip(ai, human, strict=False)) / n
     ai_counts = {c: ai.count(c) / n for c in categories}
     human_counts = {c: human.count(c) / n for c in categories}
-    expected = sum(
-        w(i, j) * ai_counts[i] * human_counts[j] for i in categories for j in categories
-    )
+    expected = sum(w(i, j) * ai_counts[i] * human_counts[j] for i in categories for j in categories)
     if expected >= 1:
         return 1.0
     return round((observed - expected) / (1 - expected), 4)
@@ -92,7 +90,7 @@ def spearman(xs: list[float], ys: list[float]) -> float:
 
     rx, ry = ranks(xs), ranks(ys)
     mx, my = statistics.mean(rx), statistics.mean(ry)
-    numerator = sum((a - mx) * (b - my) for a, b in zip(rx, ry))
+    numerator = sum((a - mx) * (b - my) for a, b in zip(rx, ry, strict=False))
     dx = sum((a - mx) ** 2 for a in rx) ** 0.5
     dy = sum((b - my) ** 2 for b in ry) ** 0.5
     return round(numerator / (dx * dy), 4) if dx and dy else 0.0
@@ -121,9 +119,7 @@ def load_pairs_from_db() -> list[Pair]:
     try:
         with SessionLocal() as db:
             ai_rows = (
-                db.query(InterviewScore)
-                .filter(InterviewScore.scoring_status == "scored")
-                .all()
+                db.query(InterviewScore).filter(InterviewScore.scoring_status == "scored").all()
             )
             if db.query(InterviewScore).count() == 0:
                 return pairs
@@ -131,11 +127,7 @@ def load_pairs_from_db() -> list[Pair]:
         print(f"Could not read the database ({type(exc).__name__}); reporting zero pairs.")
         return pairs
     with SessionLocal() as db:
-        ai_rows = (
-            db.query(InterviewScore)
-            .filter(InterviewScore.scoring_status == "scored")
-            .all()
-        )
+        ai_rows = db.query(InterviewScore).filter(InterviewScore.scoring_status == "scored").all()
         ai_by_interview = {row.interview_id: row for row in ai_rows}
         humans = (
             db.query(HumanScore)
@@ -146,7 +138,9 @@ def load_pairs_from_db() -> list[Pair]:
             ai = ai_by_interview.get(human.interview_id) if human.interview_id else None
             if ai is None:
                 continue
-            ai_by_key = {str(item.get("key")): int(item.get("score", 0)) for item in ai.medians or []}
+            ai_by_key = {
+                str(item.get("key")): int(item.get("score", 0)) for item in ai.medians or []
+            }
             for criterion in human.criteria or []:
                 key = str(criterion.get("key"))
                 if key in ai_by_key:
@@ -198,9 +192,7 @@ def analyse(pairs: list[Pair]) -> dict[str, Any]:
     for pair in pairs:
         per_interview[(pair.interview_id, pair.criterion)].append(pair.human_score)
     deltas = [
-        abs(values[0] - values[1])
-        for key, values in per_interview.items()
-        if len(values) >= 2
+        abs(values[0] - values[1]) for key, values in per_interview.items() if len(values) >= 2
     ]
     report["mentor_to_mentor"] = {
         "pairs": len(deltas),

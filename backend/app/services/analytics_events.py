@@ -60,7 +60,7 @@ SAFE_PROP_KEYS = {
 
 def pseudonym(user: User) -> str:
     """Stable per-user id that cannot be reversed without the server secret."""
-    return hashlib.sha256(f"{settings.jwt_secret}:{user.id}".encode("utf-8")).hexdigest()[:32]
+    return hashlib.sha256(f"{settings.jwt_secret}:{user.id}".encode()).hexdigest()[:32]
 
 
 def _clean_props(props: dict[str, Any] | None) -> dict[str, Any]:

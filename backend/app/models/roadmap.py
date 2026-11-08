@@ -10,7 +10,17 @@ import uuid
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -35,7 +45,9 @@ class RoleProfile(Base, TenantMixin, TimestampMixin, SoftDeleteMixin):
     branches: Mapped[list[str]] = mapped_column(JSONType, default=list, nullable=False)
     is_global: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
@@ -95,7 +107,9 @@ class SkillAssessmentLink(Base, TenantMixin, TimestampMixin):
     skill_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("skills.id", ondelete="CASCADE"), index=True, nullable=False
     )
-    kind: Mapped[str] = mapped_column(String(20), nullable=False)  # question|aptitude|coding|interview
+    kind: Mapped[str] = mapped_column(
+        String(20), nullable=False
+    )  # question|aptitude|coding|interview
     topic: Mapped[str] = mapped_column(String(80), default="", nullable=False)
     question_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("questions.id", ondelete="SET NULL")
@@ -114,7 +128,9 @@ class LearningResource(Base, TenantMixin, TimestampMixin):
     kind: Mapped[str] = mapped_column(String(40), default="article", nullable=False)
     minutes: Mapped[int] = mapped_column(Integer, default=20, nullable=False)
     source_note: Mapped[str] = mapped_column(Text, default="", nullable=False)
-    reviewer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    reviewer_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
     last_reviewed: Mapped[date | None] = mapped_column(Date)
     is_global: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

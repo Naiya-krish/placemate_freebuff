@@ -8,10 +8,10 @@ until the human has submitted.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends
 
 from app.api.deps import CurrentUser, DbSession, require_roles
 from app.core.errors import ApiError, ForbiddenError, NotFoundError
@@ -51,9 +51,7 @@ from app.services import analytics_events, consent, mentors
 from app.services.interview_service import get_owned_interview
 
 router = APIRouter(tags=["reviews"])
-MentorUser = Annotated[
-    User, Depends(require_roles(Role.MENTOR, Role.FACULTY, Role.ADMIN))
-]
+MentorUser = Annotated[User, Depends(require_roles(Role.MENTOR, Role.FACULTY, Role.ADMIN))]
 StaffUser = Annotated[User, Depends(require_roles(Role.OFFICER, Role.ADMIN, Role.FACULTY))]
 
 
@@ -78,9 +76,7 @@ def accept_conduct(payload: CodeOfConductAccept, user: MentorUser, db: DbSession
 
 
 @router.post("/mentors/calibration")
-def submit_calibration(
-    payload: CalibrationSubmit, user: MentorUser, db: DbSession
-) -> dict:
+def submit_calibration(payload: CalibrationSubmit, user: MentorUser, db: DbSession) -> dict:
     require_flag("MENTOR_REVIEW_ENABLED")
     result = mentors.complete_calibration(db, user, payload.answers)
     return {
@@ -116,9 +112,7 @@ def declare_conflict(payload: ConflictIn, user: MentorUser, db: DbSession) -> di
 # Student: request and track a review
 # --------------------------------------------------------------------------- #
 @router.post("/reviews/request", response_model=ReviewRequestOut)
-def request_review(
-    payload: ReviewRequestCreate, user: CurrentUser, db: DbSession
-) -> ReviewRequest:
+def request_review(payload: ReviewRequestCreate, user: CurrentUser, db: DbSession) -> ReviewRequest:
     require_flag("HUMAN_MOCK_ENABLED")
     if not is_enabled("MENTOR_REVIEW_ENABLED"):
         raise NotFoundError()
@@ -264,11 +258,7 @@ def review_overview(user: StaffUser, db: DbSession) -> dict:
         .scalar()
         or 0
     )
-    mentors_rows = (
-        db.query(MentorProfile)
-        .filter(MentorProfile.college_id == college_id)
-        .all()
-    )
+    mentors_rows = db.query(MentorProfile).filter(MentorProfile.college_id == college_id).all()
     return {
         "by_status": by_status,
         "disagreements": disagree,
@@ -295,7 +285,11 @@ def invite(payload: PeerInvite, user: CurrentUser, db: DbSession) -> PeerRound:
     if user.role != Role.STUDENT.value:
         raise ForbiddenError("Only students run peer rounds")
     return mentors.invite_peer(
-        db, user, email=payload.partner_email, track_slug=payload.track_slug, language=payload.language
+        db,
+        user,
+        email=payload.partner_email,
+        track_slug=payload.track_slug,
+        language=payload.language,
     )
 
 
@@ -330,9 +324,7 @@ def peer_feedback(
     row = db.get(PeerRound, round_id)
     if row is None or row.college_id != user.college_id:
         raise NotFoundError("Peer round not found")
-    updated = mentors.peer_feedback(
-        db, row, user, ratings=payload.ratings, comment=payload.comment
-    )
+    updated = mentors.peer_feedback(db, row, user, ratings=payload.ratings, comment=payload.comment)
     # Store practice scores separately; they never count toward readiness.
     if payload.ratings:
         mentors.peer_human_score(db, row, user, payload.ratings)
@@ -352,7 +344,7 @@ def create_slot(payload: SlotCreate, user: MentorUser, db: DbSession) -> MentorS
 @router.get("/slots", response_model=list[SlotOut])
 def list_slots(user: CurrentUser, db: DbSession) -> list[MentorSlot]:
     require_flag("LIVE_SESSIONS_ENABLED")
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     return (
         db.query(MentorSlot)
         .filter(

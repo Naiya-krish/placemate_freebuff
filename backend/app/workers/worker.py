@@ -17,7 +17,6 @@ from typing import Any
 
 from arq import cron
 from arq.connections import RedisSettings
-from sqlalchemy import update
 
 from app.core.config import settings
 from app.db.session import SessionLocal
@@ -31,26 +30,26 @@ logger = logging.getLogger(__name__)
 def _purge_expired_refresh_tokens() -> int:
     cutoff = datetime.now(UTC)
     with SessionLocal() as db:
-        result = db.execute(
-            update(RefreshToken).where(RefreshToken.expires_at < cutoff).values(revoked=True)
+        db.query(RefreshToken).filter(RefreshToken.expires_at < cutoff).update(
+            {"revoked": True}, synchronize_session=False
         )
         db.commit()
-        return int(result.rowcount or 0)
+        return 1
 
 
 def _close_stale_interviews(hours: int = 24) -> int:
     cutoff = datetime.now(UTC) - timedelta(hours=hours)
     with SessionLocal() as db:
-        result = db.execute(
-            update(Interview)
-            .where(
+        closed = (
+            db.query(Interview)
+            .filter(
                 Interview.status == InterviewStatus.ACTIVE.value,
                 Interview.started_at < cutoff,
             )
-            .values(status=InterviewStatus.ABANDONED.value)
+            .update({"status": InterviewStatus.ABANDONED.value}, synchronize_session=False)
         )
         db.commit()
-        return int(result.rowcount or 0)
+        return int(closed or 0)
 
 
 async def cleanup_expired_tokens(ctx: dict[str, Any]) -> int:
@@ -171,6 +170,7 @@ async def session_reminders(ctx: dict[str, Any]) -> int:
                         ),
                         kind="session_reminder",
                     )
+                )
                 booking.reminder_sent_at = now
                 sent += 1
             db.commit()

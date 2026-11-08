@@ -3,10 +3,17 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import (
+    Boolean,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -45,7 +52,9 @@ class Track(Base, TenantMixin, TimestampMixin):
     rubric_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("track_rubrics.id", ondelete="SET NULL")
     )
-    resume_rules: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list, nullable=False)
+    resume_rules: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONType, default=list, nullable=False
+    )
     # Deep-dive mode adds data-cleaning/leakage/metrics probes (AI/DS track).
     project_probe_mode: Mapped[str] = mapped_column(String(40), default="general", nullable=False)
     roadmap_role_slug: Mapped[str | None] = mapped_column(String(60))

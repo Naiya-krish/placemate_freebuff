@@ -177,7 +177,9 @@ def delete_user_data(db: Session, user: User) -> dict[str, Any]:
     db.query(ConductReport).filter(
         or_(ConductReport.reporter_id == user.id, ConductReport.reported_id == user.id)
     ).delete(synchronize_session=False)
-    db.query(MentorProfile).filter(MentorProfile.user_id == user.id).delete(synchronize_session=False)
+    db.query(MentorProfile).filter(MentorProfile.user_id == user.id).delete(
+        synchronize_session=False
+    )
     db.query(MentorSlot).filter(MentorSlot.mentor_id == user.id).delete(synchronize_session=False)
     db.query(SessionBooking).filter(
         or_(SessionBooking.student_id == user.id, SessionBooking.mentor_id == user.id)
@@ -218,17 +220,13 @@ def run_retention(db: Session, *, today: date | None = None) -> dict[str, int]:
 
     signal_cutoff = now - timedelta(days=RETENTION_DAYS["integrity_signals"])
     counts["integrity_signals"] = (
-        db.query(IntegritySignal).filter(IntegritySignal.created_at < signal_cutoff).delete(
-            synchronize_session=False
-        )
+        db.query(IntegritySignal)
+        .filter(IntegritySignal.created_at < signal_cutoff)
+        .delete(synchronize_session=False)
     )
 
     resume_cutoff = now - timedelta(days=RETENTION_DAYS["resume"])
-    stale = (
-        db.query(Resume)
-        .filter(Resume.created_at < resume_cutoff)
-        .all()
-    )
+    stale = db.query(Resume).filter(Resume.created_at < resume_cutoff).all()
     storage = get_storage()
     removed = 0
     for resume in stale:

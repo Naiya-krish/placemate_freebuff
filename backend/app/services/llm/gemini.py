@@ -93,7 +93,9 @@ class GeminiProvider:
                 finish = data["candidates"][0].get("finishReason", "")
             except (KeyError, IndexError):
                 pass
-            raise LLMProviderError(f"Gemini returned no candidate text ({finish or 'unknown'})") from exc
+            raise LLMProviderError(
+                f"Gemini returned no candidate text ({finish or 'unknown'})"
+            ) from exc
         usage = data.get("usageMetadata", {})
         return LLMResult(
             text=text,

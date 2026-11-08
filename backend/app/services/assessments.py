@@ -276,9 +276,8 @@ def run_code(
     if language not in (problem.languages or ["python"]):
         raise ApiError(422, "That language is not enabled for this problem", "unsupported_language")
     cases = db.query(TestCase).filter(TestCase.problem_id == problem.id).order_by(TestCase.id).all()
-    visible = [c for c in cases if not c.hidden]
-    hidden = [c for c in cases if c.hidden]
     sandbox = get_sandbox()
+    is_mock = getattr(sandbox, "name", "") == "mock"
     passed = 0
     total = 0
     visible_results: list[dict[str, Any]] = []
@@ -313,7 +312,7 @@ def run_code(
             error = result.stderr
         if result.stdout and not output:
             output = result.stdout
-    if sandbox.name == "mock":
+    if is_mock:
         # Mock is deterministic but does not execute; report honestly.
         verdict = "mock_accepted" if verdict == "accepted" else verdict
     submission = CodeSubmission(
@@ -395,7 +394,9 @@ def can_manage(db: Session, user: User) -> bool:
     return user.role in {Role.OFFICER.value, Role.ADMIN.value, Role.FACULTY.value}
 
 
-def assign_batch(db: Session, assessment: Assessment, student_ids: list[uuid.UUID], actor: User) -> int:
+def assign_batch(
+    db: Session, assessment: Assessment, student_ids: list[uuid.UUID], actor: User
+) -> int:
     created = 0
     for student_id in student_ids:
         exists = (

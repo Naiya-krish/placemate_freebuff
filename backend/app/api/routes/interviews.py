@@ -6,24 +6,29 @@ import json
 import logging
 import uuid
 from datetime import UTC, datetime
-from typing import Annotated, Any
+from typing import Any
 
-from fastapi import APIRouter, Depends, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import CurrentUser, DbSession, Repo, user_from_ws
-from app.core.tenancy import TenantRepository
 from app.core.config import settings
-from app.core.errors import AIOutputError, ApiError, BudgetExceededError, ForbiddenError, NotFoundError
+from app.core.errors import (
+    AIOutputError,
+    ApiError,
+    BudgetExceededError,
+    ForbiddenError,
+    NotFoundError,
+)
 from app.core.flags import is_enabled
 from app.core.ratelimit import limiter
 from app.db.session import SessionLocal
 from app.models.compliance import DisputeRequest
-from app.models.enums import InterviewStatus, LANGUAGES, Role, Round
+from app.models.enums import LANGUAGES, InterviewStatus, Role, Round
 from app.models.human import HumanScore, ReviewRequest
-from app.models.interview import Interview, InterviewScore, InterviewTurn
+from app.models.interview import Interview, InterviewTurn
 from app.models.resume import Resume
 from app.models.rubric import RubricVersion
 from app.models.user import User
@@ -61,9 +66,6 @@ class AnswerFrame(BaseModel):
     answer_seconds: int = Field(default=0, ge=0, le=3600)
     signals: dict[str, Any] | None = None
     edited: bool = False
-
-
-
 
 
 def _rubric(db: DbSession, user: User) -> RubricVersion:
@@ -249,9 +251,7 @@ def feedback(interview_id: uuid.UUID, user: CurrentUser, db: DbSession) -> Feedb
 
 
 @router.post("/interviews/{interview_id}/dispute", status_code=201)
-def dispute(
-    interview_id: uuid.UUID, payload: DisputeIn, user: CurrentUser, db: DbSession
-) -> dict:
+def dispute(interview_id: uuid.UUID, payload: DisputeIn, user: CurrentUser, db: DbSession) -> dict:
     interview = get_owned_interview(db, user, interview_id)
     if interview.overall_score is None:
         raise ApiError(409, "There is no score to dispute yet", "not_scored")
@@ -312,9 +312,7 @@ def _turns(db: DbSession, interview: Interview) -> list[InterviewTurn]:
     )
 
 
-def _feedback(
-    db: DbSession, interview: Interview, turns: list[InterviewTurn]
-) -> FeedbackOut:
+def _feedback(db: DbSession, interview: Interview, turns: list[InterviewTurn]) -> FeedbackOut:
     criteria = []
     for item in interview.rubric_scores or []:
         criteria.append(
@@ -401,12 +399,11 @@ def _enqueue_scoring(db: DbSession, interview: Interview) -> None:
         return
     except Exception:  # noqa: BLE001 - Redis may be absent in local/offline runs
         logger.info("scoring_queue_unavailable interview=%s", interview.id)
-    _score_inline(interview.id)
+    _score_inline(str(interview.id))
 
 
 def _score_inline(interview_id: str) -> None:
     from app.db.session import SessionLocal
-    from app.services.interview_service import score_finished_interview
 
     with SessionLocal() as session:
         interview = session.get(Interview, uuid.UUID(interview_id))

@@ -33,9 +33,7 @@ class QuestionBank(Base):
     )
 
     # --- launch L1 additions ---
-    reference_key_points: Mapped[list[str]] = mapped_column(
-        JSONType, default=list, nullable=False
-    )
+    reference_key_points: Mapped[list[str]] = mapped_column(JSONType, default=list, nullable=False)
     status: Mapped[str] = mapped_column(String(16), default="draft", nullable=False, index=True)
     reviewed_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")

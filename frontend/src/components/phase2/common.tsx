@@ -71,7 +71,6 @@ export function LoadingLine({ label }: { label: string }) {
 }
 
 export function FeatureOff({ title }: { title: string }) {
-  const t = useTranslations("phase2");
   return (
     <EmptyState
       title={title}

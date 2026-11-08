@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
+from app.core.flags import is_enabled
 from app.models.enums import InterviewStatus, Role
 from app.models.interview import Interview
 from app.models.resume import Resume, ResumeAnalysis
@@ -22,7 +23,6 @@ from app.schemas.officer import (
     OfficerStudentRow,
     WeakSkill,
 )
-from app.core.flags import is_enabled
 from app.services import aggregation as aggregate
 from app.services import readiness
 from app.services.dashboard import latest_analysis
@@ -196,9 +196,7 @@ def overview(db: Session, college: College) -> OfficerOverview:
                 readiness=None
                 if hide
                 else (
-                    round(sum(branch_readiness) / len(branch_readiness))
-                    if branch_readiness
-                    else 0
+                    round(sum(branch_readiness) / len(branch_readiness)) if branch_readiness else 0
                 ),
                 interviews=None
                 if hide

@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import AIOutputError, ApiError, NotFoundError
 from app.models.enums import InterviewStatus
 from app.models.interview import Interview
-from app.models.resume import Resume, ResumeAnalysis
+from app.models.resume import Resume
 from app.models.roadmap import (
     LearningResource,
     RoadmapLog,
@@ -73,7 +73,11 @@ def _resume_skills(db: Session, user: User) -> set[str]:
 
 def _role_skills(db: Session, user: User, role: RoleProfile) -> set[str]:
     links = db.query(RoleSkill).filter(RoleSkill.role_id == role.id).all()
-    rows = db.query(Skill).filter(Skill.id.in_([link.skill_id for link in links] or [uuid.uuid4()])).all()
+    rows = (
+        db.query(Skill)
+        .filter(Skill.id.in_([link.skill_id for link in links] or [uuid.uuid4()]))
+        .all()
+    )
     return {row.slug for row in rows}
 
 
@@ -135,7 +139,7 @@ def estimate_proficiency(
     )
     for attempt in attempts:
         ratio = float(attempt.score or 0) / max(1.0, float(attempt.max_score or 1))
-        for topic, data in (attempt.per_topic or {}).items():
+        for topic in attempt.per_topic or {}:
             mapped = _map_topic(str(topic), role)
             if mapped is None or mapped not in result:
                 continue
@@ -327,9 +331,7 @@ def _upsert_proficiency(
 ) -> None:
     rows = {
         row.skill_slug: row
-        for row in db.query(SkillProficiency)
-        .filter(SkillProficiency.user_id == user.id)
-        .all()
+        for row in db.query(SkillProficiency).filter(SkillProficiency.user_id == user.id).all()
     }
     for slug, value in proficiency.items():
         row = rows.get(slug)
@@ -467,7 +469,11 @@ def officer_gap_view(db: Session, college_id: uuid.UUID) -> list[dict[str, Any]]
     from app.models.enums import Role
     from app.services.aggregation import min_group_size
 
-    students = db.query(User.id).filter(User.college_id == college_id, User.role == Role.STUDENT.value).all()
+    students = (
+        db.query(User.id)
+        .filter(User.college_id == college_id, User.role == Role.STUDENT.value)
+        .all()
+    )
     total = len(students)
     if total < min_group_size():
         return []
@@ -486,7 +492,7 @@ def officer_gap_view(db: Session, college_id: uuid.UUID) -> list[dict[str, Any]]
         for slug, count in counts.items()
         if count >= min_group_size()
     ]
-    return sorted(out, key=lambda item: item["students_affected"], reverse=True)[:8]
+    return sorted(out, key=lambda item: int(str(item["students_affected"])), reverse=True)[:8]
 
 
 def serialise_plan(db: Session, plan: RoadmapPlan) -> dict[str, Any]:

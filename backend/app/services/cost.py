@@ -92,7 +92,10 @@ def assert_budget(db: Session, user: User) -> None:
             "It resets on the 1st of next month."
         )
     college_spent = college_monthly_spend(db, user.college_id)
-    if settings.per_college_monthly_budget > 0 and college_spent >= settings.per_college_monthly_budget:
+    if (
+        settings.per_college_monthly_budget > 0
+        and college_spent >= settings.per_college_monthly_budget
+    ):
         raise BudgetExceededError(
             "Your college's monthly AI allowance has been used up. "
             "Please ask your placement cell to top it up."

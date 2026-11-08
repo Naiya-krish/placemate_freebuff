@@ -97,7 +97,9 @@ class DisputeRequest(Base, TenantMixin, TimestampMixin):
     review_request_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("review_requests.id", ondelete="SET NULL")
     )
-    resolved_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    resolved_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
     resolution: Mapped[str] = mapped_column(Text, default="", nullable=False)
 
 
@@ -112,7 +114,9 @@ class HumanReviewItem(Base, TenantMixin, TimestampMixin):
     reason: Mapped[str] = mapped_column(String(120), default="", nullable=False)
     payload: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
     status: Mapped[str] = mapped_column(String(20), default="open", nullable=False)
-    reviewer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    reviewer_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
     decision: Mapped[str] = mapped_column(String(30), default="", nullable=False)
     notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
 
@@ -148,12 +152,16 @@ class RubricAnchor(Base, TenantMixin, TimestampMixin):
     __tablename__ = "rubric_anchors"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    rubric_version: Mapped[str] = mapped_column(String(32), default="v2", nullable=False, index=True)
+    rubric_version: Mapped[str] = mapped_column(
+        String(32), default="v2", nullable=False, index=True
+    )
     criterion_key: Mapped[str] = mapped_column(String(40), nullable=False)
     level: Mapped[int] = mapped_column(Integer, default=6, nullable=False)
     example: Mapped[str] = mapped_column(Text, nullable=False)
     rationale: Mapped[str] = mapped_column(Text, default="", nullable=False)
-    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
 
 
 class ReadinessSnapshot(Base, TenantMixin, TimestampMixin):
@@ -203,7 +211,9 @@ class ContentReview(Base, TenantMixin, TimestampMixin):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     kind: Mapped[str] = mapped_column(String(40), nullable=False)
     subject_id: Mapped[uuid.UUID] = mapped_column(index=True, nullable=False)
-    reviewer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    reviewer_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
     status: Mapped[str] = mapped_column(String(20), default="reviewed", nullable=False)
     notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
     score_agreement: Mapped[float | None] = mapped_column(Float)
@@ -216,7 +226,9 @@ class QuestionFlag(Base, TenantMixin, TimestampMixin):
     question_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("questions.id", ondelete="CASCADE"), index=True, nullable=False
     )
-    reported_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    reported_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
     reason: Mapped[str] = mapped_column(String(120), default="", nullable=False)
     comment: Mapped[str] = mapped_column(Text, default="", nullable=False)
     status: Mapped[str] = mapped_column(String(20), default="open", nullable=False)
@@ -234,7 +246,9 @@ class SystemSetting(Base):
     key: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
     value: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
-    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )

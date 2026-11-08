@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import Any, Iterable
+from typing import Any
 
 PLANNER_VERSION = "planner-v1"
 
@@ -159,7 +160,7 @@ def skill_gaps(
     proficiency, so it still produces tasks that gather real evidence.
     """
     gaps: list[tuple[str, float]] = []
-    for slug, node in nodes.items():
+    for slug in nodes:
         row = proficiency.get(slug)
         if row is None:
             value = 0.0
@@ -181,7 +182,11 @@ def _phase_windows(start: date, deadline: date) -> dict[str, tuple[date, date] |
     cursor = start
     for index, (phase, share) in enumerate(PHASE_SHARE):
         length = total_days if index == len(PHASE_SHARE) - 1 else max(1, round(total_days * share))
-        end = deadline if index == len(PHASE_SHARE) - 1 else min(deadline, cursor + timedelta(days=length))
+        end = (
+            deadline
+            if index == len(PHASE_SHARE) - 1
+            else min(deadline, cursor + timedelta(days=length))
+        )
         windows[phase] = (cursor, end)
         cursor = end + timedelta(days=1)
     return windows
@@ -225,7 +230,6 @@ def plan(
 
     order = topological_order(nodes)
     gaps = skill_gaps(nodes, proficiency)
-    gap_lookup = dict(gaps)
     count = len(gaps) or 1
     resources = resources or {}
 
@@ -235,10 +239,24 @@ def plan(
         node = nodes[slug]
         phase = _phase_for_index(index, count)
         # Learn, then practise, then test. Big gaps get a project step.
-        steps = [("learn", f"Learn {node.name}", "Study the core idea, then explain it aloud in 3 minutes.")]
-        steps.append(("practise", f"Drill: {node.name}", "Solve two interview-style drills using this skill."))
+        steps = [
+            (
+                "learn",
+                f"Learn {node.name}",
+                "Study the core idea, then explain it aloud in 3 minutes.",
+            )
+        ]
+        steps.append(
+            (
+                "practise",
+                f"Drill: {node.name}",
+                "Solve two interview-style drills using this skill.",
+            )
+        )
         if node.importance >= IMPORTANCE_FLOOR and gap >= 0.4:
-            steps.append(("test", f"Check: {node.name}", "Take a short quiz and review every mistake."))
+            steps.append(
+                ("test", f"Check: {node.name}", "Take a short quiz and review every mistake.")
+            )
         if node.level >= 3 and include_evidence_tasks:
             steps.append(
                 (
@@ -347,7 +365,9 @@ def plan(
             f"before {effective_deadline.isoformat()}. Role readiness may end lower."
         )
     if any(row.claimed_only for row in proficiency.values()):
-        notes.append("Skills listed only on your resume are marked 'claimed, unverified' until a test supports them.")
+        notes.append(
+            "Skills listed only on your resume are marked 'claimed, unverified' until a test supports them."
+        )
     # Only tasks that were actually placed are returned.
     scheduled = [task for task in scheduled if task.due_date is not None]
     return PlanResult(
@@ -418,11 +438,16 @@ def replan(
     return plan(
         nodes=nodes,
         proficiency=own,
-        deadline=deadline or previous.phases.get("polish", (None, None))[1],
+        deadline=deadline or _phase_end(previous.phases.get("polish")),
         daily_minutes=daily_minutes,
         today=today,
         resources=resources,
     )
+
+
+def _phase_end(window: tuple[date, date] | None) -> date | None:
+    """Last day of a phase window, or None when the plan has no deadline."""
+    return window[1] if window else None
 
 
 def summarise_phases(tasks: Iterable[PlannedTask]) -> dict[str, int]:

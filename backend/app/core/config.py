@@ -344,10 +344,22 @@ def production_violations(settings: Settings = settings) -> list[str]:
         problems.append("JWT_SECRET is a default or placeholder value")
     # Secrets that are only used by an optional integration are checked when
     # that integration is switched on. An unused empty value is not unsafe.
-    checks = [("AUTH_GOOGLE_CLIENT_SECRET", settings.auth_google_client_secret, bool(settings.auth_google_client_id))]
+    checks = [
+        (
+            "AUTH_GOOGLE_CLIENT_SECRET",
+            settings.auth_google_client_secret,
+            bool(settings.auth_google_client_id),
+        )
+    ]
     if settings.storage_backend == "s3":
         checks.append(("STORAGE_SECRET", settings.storage_secret, True))
-    if settings.effective_llm_provider in {"openai", "openai-compatible", "groq", "together", "mistral"}:
+    if settings.effective_llm_provider in {
+        "openai",
+        "openai-compatible",
+        "groq",
+        "together",
+        "mistral",
+    }:
         checks.append(("LLM_API_KEY", settings.llm_api_key, True))
     if settings.effective_llm_provider in {"gemini", "google", "gemini-api", "google-ai-studio"}:
         checks.append(("GEMINI_API_KEY", settings.gemini_api_key, True))

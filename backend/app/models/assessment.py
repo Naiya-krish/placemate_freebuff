@@ -34,7 +34,9 @@ class Assessment(Base, TenantMixin, TimestampMixin):
     mode: Mapped[str] = mapped_column(String(20), default="practice", nullable=False)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
-    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
     # assessment mode: window for the whole batch
     opens_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     closes_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -60,7 +62,9 @@ class AssessmentBatch(Base, TenantMixin, TimestampMixin):
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
     )
-    assigned_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    assigned_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
     consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
@@ -77,7 +81,9 @@ class AptitudeQuestion(Base, TenantMixin, TimestampMixin):
     explanation: Mapped[str] = mapped_column(Text, default="", nullable=False)
     # Numeric template for parameterised variants, e.g. "A train travels {a} km in {b} h"
     variant_spec: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
-    reviewer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    reviewer_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
@@ -91,7 +97,9 @@ class CodingProblem(Base, TenantMixin, TimestampMixin):
     statement: Mapped[str] = mapped_column(Text, nullable=False)
     topic: Mapped[str] = mapped_column(String(60), default="array", nullable=False)
     difficulty: Mapped[str] = mapped_column(String(16), default="medium", nullable=False)
-    languages: Mapped[list[str]] = mapped_column(JSONType, default=lambda: ["python"], nullable=False)
+    languages: Mapped[list[str]] = mapped_column(
+        JSONType, default=lambda: ["python"], nullable=False
+    )
     starter_code: Mapped[dict[str, str]] = mapped_column(JSONType, default=dict, nullable=False)
     time_limit_ms: Mapped[int] = mapped_column(Integer, default=2000, nullable=False)
     memory_limit_kb: Mapped[int] = mapped_column(Integer, default=262144, nullable=False)
@@ -133,7 +141,9 @@ class AssessmentAttempt(Base, TenantMixin, TimestampMixin):
     # Server-side deadline: the client clock is never trusted.
     deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    question_order: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list, nullable=False)
+    question_order: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONType, default=list, nullable=False
+    )
     answers: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
     score: Mapped[float | None] = mapped_column(Float)
     max_score: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
@@ -200,7 +210,9 @@ class IntegrityFlag(Base, TenantMixin, TimestampMixin):
     reasons: Mapped[list[str]] = mapped_column(JSONType, default=list, nullable=False)
     summary: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
     review_status: Mapped[str] = mapped_column(String(20), default="open", nullable=False)
-    reviewer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    reviewer_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
     decision: Mapped[str] = mapped_column(String(30), default="", nullable=False)
     decision_reason: Mapped[str] = mapped_column(Text, default="", nullable=False)
     student_contest: Mapped[str] = mapped_column(Text, default="", nullable=False)
@@ -230,7 +242,9 @@ class GDTopic(Base, TenantMixin, TimestampMixin):
     prompt: Mapped[str] = mapped_column(Text, nullable=False)
     category: Mapped[str] = mapped_column(String(40), default="general", nullable=False)
     stances: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list, nullable=False)
-    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
@@ -250,11 +264,15 @@ class GDSession(Base, TenantMixin, TimestampMixin):
     max_turns: Mapped[int] = mapped_column(Integer, default=16, nullable=False)
     turn_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     time_limit_seconds: Mapped[int] = mapped_column(Integer, default=600, nullable=False)
-    participants: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list, nullable=False)
+    participants: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONType, default=list, nullable=False
+    )
     rubric: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list, nullable=False)
     transcript: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list, nullable=False)
     overall_score: Mapped[float | None] = mapped_column(Float)
-    rubric_scores: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list, nullable=False)
+    rubric_scores: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONType, default=list, nullable=False
+    )
     feedback: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
     rubric_version: Mapped[str] = mapped_column(String(32), default="gd-v1", nullable=False)
     prompt_version: Mapped[str] = mapped_column(String(32), default="v2", nullable=False)

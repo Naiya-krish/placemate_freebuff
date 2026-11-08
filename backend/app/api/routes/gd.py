@@ -23,7 +23,7 @@ from app.models.enums import Role
 from app.models.user import User
 from app.schemas.ai import GDModeratorAI, GDTurnAI, RubricScoreAI
 from app.schemas.phase2 import GDOut, GDStart, GDTurnIn
-from app.services.defaults import GD_CRITERIA, GD_RUBRIC_VERSION, rubric_weights
+from app.services.defaults import GD_CRITERIA, GD_RUBRIC_VERSION
 from app.services.llm.client import LLMClient
 from app.services.safety import detect_injection, fence_untrusted, sanitize_text
 
@@ -107,7 +107,9 @@ def start(payload: GDStart, user: CurrentUser, db: DbSession) -> GDSession:
 
 
 @router.post("/gd/{session_id}/turn", response_model=GDOut)
-def take_turn(session_id: uuid.UUID, payload: GDTurnIn, user: CurrentUser, db: DbSession) -> GDSession:
+def take_turn(
+    session_id: uuid.UUID, payload: GDTurnIn, user: CurrentUser, db: DbSession
+) -> GDSession:
     require_flag("GD_ENABLED")
     session = _owned(db, user, session_id)
     if session.status != "active":
@@ -247,7 +249,6 @@ def _finish(db: Session, user: User, session: GDSession) -> GDSession:
     }
     llm = LLMClient(db, user, feature="gd_scoring")
     samples: list[RubricScoreAI] = []
-    weights = rubric_weights(GD_CRITERIA)
     model = settings.llm_model_scoring
     for _ in range(max(1, settings.scoring_samples)):
         try:
@@ -270,9 +271,7 @@ def _finish(db: Session, user: User, session: GDSession) -> GDSession:
     medians: list[dict[str, Any]] = []
     for criterion in GD_CRITERIA:
         key = str(criterion["key"])
-        values = [
-            int(c.score) for sample in samples for c in sample.criteria if c.key == key
-        ]
+        values = [int(c.score) for sample in samples for c in sample.criteria if c.key == key]
         if not values:
             continue
         values.sort()
@@ -281,7 +280,7 @@ def _finish(db: Session, user: User, session: GDSession) -> GDSession:
             {
                 "key": key,
                 "label": criterion["label"],
-                "weight": float(criterion["weight"]),
+                "weight": float(str(criterion["weight"])),
                 "score": score,
                 "note": next(
                     (c.note for sample in samples for c in sample.criteria if c.key == key), ""
@@ -295,7 +294,10 @@ def _finish(db: Session, user: User, session: GDSession) -> GDSession:
                 ),
             }
         )
-    overall = round(sum(item["score"] / 10 * item["weight"] * 100 for item in medians), 1)
+    overall = round(
+        sum(float(str(item["score"])) / 10 * float(str(item["weight"])) * 100 for item in medians),  # type: ignore[arg-type]
+        1,
+    )
     session.rubric_scores = medians
     session.overall_score = overall
     session.feedback = {

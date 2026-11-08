@@ -30,6 +30,36 @@ x-backend-env: &backend-env
   STORAGE_SECURE: "false"
   MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-5}
   PER_USER_MONTHLY_BUDGET: ${PER_USER_MONTHLY_BUDGET:-1.50}
+  PER_COLLEGE_MONTHLY_BUDGET: ${PER_COLLEGE_MONTHLY_BUDGET:-250.0}
+  DAILY_SPEND_CAP_USD: ${DAILY_SPEND_CAP_USD:-25.0}
+  MIN_GROUP_SIZE: ${MIN_GROUP_SIZE:-10}
+  CALIBRATION_PASSED: ${CALIBRATION_PASSED:-false}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  STT_PROVIDER: ${STT_PROVIDER:-mock}
+  TTS_PROVIDER: ${TTS_PROVIDER:-mock}
+  EMAIL_PROVIDER: ${EMAIL_PROVIDER:-mock}
+  MEETING_PROVIDER: ${MEETING_PROVIDER:-external_link}
+  JUDGE0_ENABLED: ${JUDGE0_ENABLED:-false}
+  JUDGE0_URL: ${JUDGE0_URL:-http://judge0:2358}
+  # Feature flags (all off by default; see .env.example)
+  INTEGRITY_ENABLED: ${INTEGRITY_ENABLED:-false}
+  ANALYTICS_ENABLED: ${ANALYTICS_ENABLED:-false}
+  STUDY_ENABLED: ${STUDY_ENABLED:-false}
+  OCR_FALLBACK_ENABLED: ${OCR_FALLBACK_ENABLED:-true}
+  SIGNUP_ENABLED: ${SIGNUP_ENABLED:-true}
+  I18N_ENABLED: ${I18N_ENABLED:-false}
+  TRACKS_ENABLED: ${TRACKS_ENABLED:-false}
+  ROADMAP_ENABLED: ${ROADMAP_ENABLED:-false}
+  HUMAN_MOCK_ENABLED: ${HUMAN_MOCK_ENABLED:-false}
+  MENTOR_REVIEW_ENABLED: ${MENTOR_REVIEW_ENABLED:-false}
+  PEER_ROUNDS_ENABLED: ${PEER_ROUNDS_ENABLED:-false}
+  LIVE_SESSIONS_ENABLED: ${LIVE_SESSIONS_ENABLED:-false}
+  VOICE_ENABLED: ${VOICE_ENABLED:-false}
+  APTITUDE_ENABLED: ${APTITUDE_ENABLED:-false}
+  CODING_TESTS_ENABLED: ${CODING_TESTS_ENABLED:-false}
+  GD_ENABLED: ${GD_ENABLED:-false}
+  ASSESSMENT_MODE_ENABLED: ${ASSESSMENT_MODE_ENABLED:-false}
+  INTEGRITY_SIGNALS_ENABLED: ${INTEGRITY_SIGNALS_ENABLED:-false}
   SENTRY_DSN: ${SENTRY_DSN:-}
   POSTHOG_KEY: ${POSTHOG_KEY:-}
   LOG_LEVEL: INFO
@@ -123,6 +153,53 @@ services:
     depends_on:
       api:
         condition: service_healthy
+
+  # Code sandbox (Phase 2F). User code runs on its OWN internal network with no
+  # outbound access. The API never executes user code in its own process.
+  # Start with: docker compose --profile sandbox up
+  judge0:
+    image: judge0/judge0:1.13.1
+    profiles: ["sandbox"]
+    environment:
+      POSTGRES_HOST: judge0-db
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: judge0
+      POSTGRES_USER: judge0
+      POSTGRES_PASSWORD: judge0-local-only
+      REDIS_HOST: judge0-redis
+      REDIS_PORT: 6379
+      ENABLE_NETWORK: "false"
+      CPU_TIME_LIMIT: "5"
+      WALL_TIME_LIMIT: "10"
+      MEMORY_LIMIT: "262144"
+      MAX_PROCESSES_AND_OR_THREADS: "64"
+    ports: ["2358:2358"]
+    networks: [sandbox]
+    depends_on:
+      judge0-db:
+        condition: service_started
+      judge0-redis:
+        condition: service_started
+
+  judge0-db:
+    image: postgres:16-alpine
+    profiles: ["sandbox"]
+    environment:
+      POSTGRES_DB: judge0
+      POSTGRES_USER: judge0
+      POSTGRES_PASSWORD: judge0-local-only
+    networks: [sandbox]
+
+  judge0-redis:
+    image: redis:7-alpine
+    profiles: ["sandbox"]
+    networks: [sandbox]
+
+networks:
+  # Judge0 sits on a private, internal-only network.
+  sandbox:
+    name: placemate_sandbox
+    internal: true
 
 volumes:
   pgdata:

@@ -82,8 +82,8 @@ class GoogleSTT:
     def transcribe(self, audio: bytes, *, language: str = "en") -> TranscriptResult:
         try:
             import google.auth
-            from google.auth.transport.requests import Request as GoogleRequest
             import httpx
+            from google.auth.transport.requests import Request as GoogleRequest
         except ImportError as exc:  # pragma: no cover - optional dependency
             raise RuntimeError("google-auth and httpx are required for Google STT") from exc
         project = settings.google_cloud_project
@@ -93,7 +93,7 @@ class GoogleSTT:
             scopes=["https://www.googleapis.com/auth/cloud-platform"]
         )
         credentials.refresh(GoogleRequest())
-        url = f"https://speech.googleapis.com/v1/speech:recognize"
+        url = "https://speech.googleapis.com/v1/speech:recognize"
         payload = {
             "config": {
                 "encoding": "WEBM_OPUS",
@@ -111,7 +111,9 @@ class GoogleSTT:
         response.raise_for_status()
         data = response.json()
         results = data.get("results", [])
-        text = " ".join(r["alternatives"][0]["transcript"] for r in results if r.get("alternatives"))
+        text = " ".join(
+            r["alternatives"][0]["transcript"] for r in results if r.get("alternatives")
+        )
         confidence = results[0]["alternatives"][0].get("confidence", 0.0) if results else 0.0
         return TranscriptResult(
             text=text.strip(),

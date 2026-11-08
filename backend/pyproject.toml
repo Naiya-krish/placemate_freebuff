@@ -5,7 +5,10 @@ exclude = ["alembic/versions"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
-ignore = ["E501", "B008"]
+# UP042 (str-Enum instead of StrEnum) is deliberate: every enum value is
+# serialised straight into JSON and compared to plain strings, and StrEnum's
+# repr/format changes would alter stored keys. Fixing it is a data migration.
+ignore = ["E501", "B008", "UP042"]
 
 [tool.ruff.format]
 quote-style = "double"

@@ -1,9 +1,10 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { AlertTriangle, CheckCircle2, ClipboardCheck, Code2, Play, Send } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ClipboardCheck, Code2, Send } from "lucide-react";
+import { CodingPlayground } from "@/components/phase2/coding-playground";
 import { AppShell, ErrorState, FullPageLoader, PageHeading } from "@/components/app-shell";
 import { EmptyState, ScoreDisclaimer } from "@/components/phase2/common";
 import { Badge } from "@/components/ui/badge";
@@ -138,8 +139,9 @@ export default function TestsPage() {
               </Card>
             ))}
           </div>
-          <div className="lg:col-span-7">
+          <div className="space-y-3 lg:col-span-7">
             <TestRunner assessments={testsQuery.data ?? []} />
+            <CodingPlayground />
           </div>
         </div>
       )}
@@ -380,97 +382,3 @@ function Result({ result }: { result: AttemptResult }) {
   );
 }
 
-/** Small coding playground (flag-gated) with the same sandbox limits as the API. */
-export function CodingPlayground() {
-  const t = useTranslations("phase2.tests");
-  const problemsQuery = useQuery<Array<Record<string, unknown>>>({
-    queryKey: ["coding-problems"],
-    queryFn: phase2Api.codeProblems,
-    enabled: useFlag("CODING_TESTS_ENABLED"),
-  });
-  const [problemId, setProblemId] = useState("");
-  const [source, setSource] = useState("def solve():\n    pass\n");
-  const [language, setLanguage] = useState<"python" | "java" | "cpp">("python");
-  const run = useMutation({
-    mutationFn: () =>
-      phase2Api.runCode({
-        problem_id: problemId,
-        language,
-        source,
-        is_submission: true,
-      }),
-  });
-  const problem = (problemsQuery.data ?? []).find((item) => item.id === problemId);
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("coding")}</CardTitle>
-        <CardDescription>{t("hiddenNote")}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-2">
-        <select
-          className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm"
-          value={problemId}
-          onChange={(event) => {
-            setProblemId(event.target.value);
-            const chosen = (problemsQuery.data ?? []).find((item) => item.id === event.target.value);
-            const starter = (chosen?.starter_code as Record<string, string> | undefined)?.[language];
-            if (starter) setSource(starter);
-          }}
-        >
-          <option value="">Choose a problem</option>
-          {(problemsQuery.data ?? []).map((item) => (
-            <option key={String(item.id)} value={String(item.id)}>
-              {String(item.title)}
-            </option>
-          ))}
-        </select>
-        {problem ? <p className="text-[11px] text-muted">{String(problem.statement)}</p> : null}
-        <select
-          className="rounded-xl border border-border bg-surface px-3 py-2 text-sm"
-          value={language}
-          onChange={(event) => setLanguage(event.target.value as "python" | "java" | "cpp")}
-        >
-          <option value="python">Python</option>
-          <option value="java">Java</option>
-          <option value="cpp">C++</option>
-        </select>
-        <textarea
-          value={source}
-          onChange={(event) => setSource(event.target.value)}
-          rows={10}
-          spellCheck={false}
-          className="w-full rounded-xl border border-border bg-bg/60 p-3 font-mono text-[12px]"
-          aria-label="Code editor"
-        />
-        <div className="flex items-center gap-2">
-          <Button size="sm" variant="secondary" loading={run.isPending} onClick={() => run.mutate()}>
-            <Play /> {t("runSubmit")}
-          </Button>
-          {run.data ? (
-            <Badge
-              variant={
-                run.data.verdict === "accepted" || run.data.verdict === "mock_accepted"
-                  ? "success"
-                  : "danger"
-              }
-            >
-              {t(`verdicts.${run.data.verdict}` as never) ?? run.data.verdict}
-            </Badge>
-          ) : null}
-        </div>
-        {run.data?.error ? (
-          <pre className="max-h-40 overflow-auto rounded-xl border border-danger/30 bg-danger/5 p-2 text-[11px] text-danger">
-            {run.data.error}
-          </pre>
-        ) : null}
-        {run.data?.output ? (
-          <pre className="max-h-40 overflow-auto rounded-xl border border-border p-2 text-[11px]">
-            {run.data.output}
-          </pre>
-        ) : null}
-      </CardContent>
-    </Card>
-  );
-}

@@ -71,7 +71,9 @@ SEED_TRACKS: list[dict[str, Any]] = [
             "hr": ["Why VLSI, and what did you do last month to learn more about it?"],
         },
         "rubric_weights": {"technical_correctness": 0.35, "role_fit": 0.10},
-        "resume_rules": [{"kind": "require", "target": "A design or verification project", "detail": ""}],
+        "resume_rules": [
+            {"kind": "require", "target": "A design or verification project", "detail": ""}
+        ],
     },
     {
         "slug": "ece-embedded",
@@ -91,7 +93,9 @@ SEED_TRACKS: list[dict[str, Any]] = [
             "hr": ["Describe a hardware bug you found; how did you isolate it?"],
         },
         "rubric_weights": {"technical_correctness": 0.35},
-        "resume_rules": [{"kind": "require", "target": "Microcontroller or Linux device project", "detail": ""}],
+        "resume_rules": [
+            {"kind": "require", "target": "Microcontroller or Linux device project", "detail": ""}
+        ],
     },
     {
         "slug": "ai-ds",
@@ -113,7 +117,9 @@ SEED_TRACKS: list[dict[str, Any]] = [
             "hr": ["Describe a model that failed. What did you learn from the data?"],
         },
         "rubric_weights": {"technical_correctness": 0.32, "project_understanding": 0.28},
-        "resume_rules": [{"kind": "require", "target": "A model with a baseline comparison", "detail": ""}],
+        "resume_rules": [
+            {"kind": "require", "target": "A model with a baseline comparison", "detail": ""}
+        ],
     },
     {
         "slug": "core-to-it",
@@ -154,7 +160,9 @@ def _visible_tracks_query(db: Session, college_id: uuid.UUID) -> Any:
 
 
 def list_tracks(db: Session, college_id: uuid.UUID) -> list[Track]:
-    return _visible_tracks_query(db, college_id).order_by(Track.recommendation_priority.desc()).all()
+    return (
+        _visible_tracks_query(db, college_id).order_by(Track.recommendation_priority.desc()).all()
+    )
 
 
 def get_track(db: Session, college_id: uuid.UUID, slug: str) -> Track:
@@ -259,9 +267,7 @@ def validate_rubric_weights(weights: dict[str, float], base_keys: list[str]) -> 
         raise ApiError(422, f"Unknown rubric criteria in weights: {unknown}", "invalid_rubric")
     for key, value in weights.items():
         if not (0 <= float(value) <= 1):
-            raise ApiError(
-                422, f"Weight for {key} must be between 0 and 1", "invalid_rubric"
-            )
+            raise ApiError(422, f"Weight for {key} must be between 0 and 1", "invalid_rubric")
 
 
 def app_rounds(track: Track) -> list[str]:

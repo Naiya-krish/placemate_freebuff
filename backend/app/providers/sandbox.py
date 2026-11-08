@@ -36,7 +36,9 @@ DEFAULT_LIMITS = {
 
 @dataclass
 class RunResult:
-    verdict: str  # accepted | wrong_answer | time_limit | compile_error | runtime_error | unavailable
+    verdict: (
+        str  # accepted | wrong_answer | time_limit | compile_error | runtime_error | unavailable
+    )
     stdout: str = ""
     stderr: str = ""
     runtime_ms: int = 0
@@ -46,7 +48,9 @@ class RunResult:
 
 
 class Sandbox(Protocol):
-    def run(self, *, language: str, source: str, stdin: str = "", expected: str | None = None) -> RunResult: ...
+    def run(
+        self, *, language: str, source: str, stdin: str = "", expected: str | None = None
+    ) -> RunResult: ...
 
 
 class MockSandbox:
@@ -54,8 +58,10 @@ class MockSandbox:
 
     name = "mock"
 
-    def run(self, *, language: str, source: str, stdin: str = "", expected: str | None = None) -> RunResult:
-        digest = hashlib.sha256(f"{language}:{source}".encode("utf-8")).hexdigest()
+    def run(
+        self, *, language: str, source: str, stdin: str = "", expected: str | None = None
+    ) -> RunResult:
+        digest = hashlib.sha256(f"{language}:{source}".encode()).hexdigest()
         lowered = source.lower()
         if "while true" in lowered or "while(1)" in lowered or "for(;;)" in lowered:
             return RunResult(verdict="time_limit", stderr="Time limit exceeded", runtime_ms=5000)
@@ -88,7 +94,9 @@ class Judge0Sandbox:
     def __init__(self, base_url: str | None = None) -> None:
         self.base_url = (base_url or settings.judge0_url).rstrip("/")
 
-    def run(self, *, language: str, source: str, stdin: str = "", expected: str | None = None) -> RunResult:
+    def run(
+        self, *, language: str, source: str, stdin: str = "", expected: str | None = None
+    ) -> RunResult:
         import httpx
 
         language_id = LANGUAGE_IDS.get(language.lower())

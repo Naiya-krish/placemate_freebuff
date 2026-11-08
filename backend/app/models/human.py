@@ -22,7 +22,6 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
-    func,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -39,7 +38,9 @@ class MentorProfile(Base, TenantMixin, TimestampMixin):
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
     )
-    kind: Mapped[str] = mapped_column(String(20), default="faculty", nullable=False)  # faculty|senior|alumnus
+    kind: Mapped[str] = mapped_column(
+        String(20), default="faculty", nullable=False
+    )  # faculty|senior|alumnus
     headline: Mapped[str] = mapped_column(String(200), default="", nullable=False)
     languages: Mapped[list[str]] = mapped_column(JSONType, default=lambda: ["en"], nullable=False)
     branches: Mapped[list[str]] = mapped_column(JSONType, default=list, nullable=False)
@@ -199,7 +200,9 @@ class PeerRound(Base, TenantMixin, TimestampMixin):
     )
     # AI-generated question cards from the partner's resume and chosen track.
     cards: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list, nullable=False)
-    rubric_sheet: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list, nullable=False)
+    rubric_sheet: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONType, default=list, nullable=False
+    )
     host_feedback: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
     partner_feedback: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
     scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -276,7 +279,9 @@ class ConductReport(Base, TenantMixin, TimestampMixin):
     reason: Mapped[str] = mapped_column(String(60), nullable=False)
     detail: Mapped[str] = mapped_column(Text, default="", nullable=False)
     status: Mapped[str] = mapped_column(String(24), default="open", nullable=False)
-    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
     decision: Mapped[str] = mapped_column(Text, default="", nullable=False)
 
 

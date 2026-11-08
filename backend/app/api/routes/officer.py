@@ -90,7 +90,13 @@ def report_csv(user: OfficerUser, db: DbSession, request: Request) -> Response:
     writer.writerow(["Branch", "Criterion", "Average (0-100)", "Students", "Suppressed"])
     for cell in data.heatmap:
         writer.writerow(
-            [cell.branch, cell.criterion, "" if cell.suppressed else cell.value, cell.students, cell.suppressed]
+            [
+                cell.branch,
+                cell.criterion,
+                "" if cell.suppressed else cell.value,
+                cell.students,
+                cell.suppressed,
+            ]
         )
     writer.writerow([])
     writer.writerow(["KPI", "Value"])
@@ -168,6 +174,3 @@ def engagement(user: OfficerUser, db: DbSession) -> dict:
     from app.services.analytics_events import funnel_metric
 
     return {"enabled": True, "metrics": funnel_metric(db, college.id)}
-
-
-

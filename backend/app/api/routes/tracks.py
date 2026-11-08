@@ -10,7 +10,6 @@ from fastapi import APIRouter, Depends, Request
 from app.api.deps import CurrentUser, DbSession, Repo, require_roles
 from app.core.errors import ApiError, NotFoundError
 from app.core.flags import require_flag
-from app.core.tenancy import TenantRepository
 from app.models.enums import Role
 from app.models.resume import Resume
 from app.models.track import BridgeResumeDraft, Track
@@ -22,7 +21,8 @@ from app.schemas.phase2 import (
     TrackOut,
     TrackSelect,
 )
-from app.services import audit, tracks as tracks_service
+from app.services import audit
+from app.services import tracks as tracks_service
 from app.services.llm.client import LLMClient
 from app.services.safety import check_suggestion_evidence
 
@@ -66,15 +66,11 @@ def select_track(payload: TrackSelect, user: CurrentUser, db: DbSession) -> Trac
 
 
 @router.post("/tracks", response_model=TrackOut, status_code=201)
-def create_track(
-    payload: TrackCreate, user: StaffUser, db: DbSession, repo: Repo
-) -> TrackOut:
+def create_track(payload: TrackCreate, user: StaffUser, db: DbSession, repo: Repo) -> TrackOut:
     require_flag("TRACKS_ENABLED")
     if user.role not in {Role.ADMIN.value, Role.FACULTY.value}:
         raise ApiError(403, "Only admins and faculty can edit tracks", "forbidden")
-    existing = (
-        repo.query(Track).filter(Track.slug == payload.slug).one_or_none()
-    )
+    existing = repo.query(Track).filter(Track.slug == payload.slug).one_or_none()
     if existing is not None:
         raise ApiError(409, "A track with that slug already exists", "track_exists")
     from app.services.defaults import DEFAULT_CRITERIA

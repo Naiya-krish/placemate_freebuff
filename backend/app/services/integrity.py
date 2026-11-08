@@ -42,7 +42,14 @@ ALLOWED_SIGNALS = {
 
 # Signals we accept from the browser. Anything else is dropped, so a hostile
 # client cannot smuggle clipboard text in as a "signal".
-CLIENT_SIGNALS = {"tab_hidden", "paste", "drop", "typing_ratio", "time_to_first_key", "composing_time"}
+CLIENT_SIGNALS = {
+    "tab_hidden",
+    "paste",
+    "drop",
+    "typing_ratio",
+    "time_to_first_key",
+    "composing_time",
+}
 
 
 @dataclass
@@ -173,7 +180,11 @@ def evaluate(db: Session, *, subject_kind: str, subject_id: uuid.UUID) -> dict[s
 
     def bump(new_level: str) -> None:
         nonlocal level
-        order = {IntegrityLevel.CLEAN.value: 0, IntegrityLevel.REVIEW.value: 1, IntegrityLevel.LOW_CONFIDENCE.value: 2}
+        order = {
+            IntegrityLevel.CLEAN.value: 0,
+            IntegrityLevel.REVIEW.value: 1,
+            IntegrityLevel.LOW_CONFIDENCE.value: 2,
+        }
         if order[new_level] > order[level]:
             level = new_level
 
@@ -206,11 +217,7 @@ def evaluate(db: Session, *, subject_kind: str, subject_id: uuid.UUID) -> dict[s
 
 def accommodations_for(db: Session, subject_id: uuid.UUID) -> str:
     """Best-effort lookup of the student's accommodations for the summary."""
-    row = (
-        db.query(IntegritySignal.user_id)
-        .filter(IntegritySignal.subject_id == subject_id)
-        .first()
-    )
+    row = db.query(IntegritySignal.user_id).filter(IntegritySignal.subject_id == subject_id).first()
     if not row:
         return ""
     user = db.get(User, row[0])

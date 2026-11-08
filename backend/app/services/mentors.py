@@ -24,13 +24,12 @@ from typing import Any
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
 from app.core.errors import ApiError, ForbiddenError, NotFoundError
 from app.models.enums import InterviewStatus, ReviewRequestStatus, Role
 from app.models.human import (
     BlockedPair,
-    ConflictDeclaration,
     ConductReport,
+    ConflictDeclaration,
     HumanScore,
     MentorCalibrationResult,
     MentorCalibrationSet,
@@ -103,7 +102,9 @@ def accept_conduct(db: Session, user: User, version: str) -> MentorProfile:
     return profile
 
 
-def complete_calibration(db: Session, user: User, answers: list[dict[str, Any]]) -> MentorCalibrationResult:
+def complete_calibration(
+    db: Session, user: User, answers: list[dict[str, Any]]
+) -> MentorCalibrationResult:
     profile = profile_for(db, user)
     if profile is None:
         raise NotFoundError("No mentor profile")
@@ -122,7 +123,7 @@ def complete_calibration(db: Session, user: User, answers: list[dict[str, Any]])
     given = [float(answer.get("overall", 0)) for answer in answers][: len(expected)]
     if not given:
         raise ApiError(422, "Submit at least one calibration score", "invalid_calibration")
-    diffs = [abs(a - b) for a, b in zip(given, expected)]
+    diffs = [abs(a - b) for a, b in zip(given, expected, strict=False)]
     agreement = max(0.0, 1.0 - (sum(diffs) / len(diffs)) / 50)
     passed = agreement >= calibration.pass_threshold
     result = MentorCalibrationResult(
@@ -144,7 +145,9 @@ def approve_mentor(db: Session, mentor_user: User, *, actor: User) -> MentorProf
     if profile is None:
         raise NotFoundError("No mentor profile")
     if not profile.calibration_passed:
-        raise ApiError(409, "The mentor must pass calibration before approval", "calibration_required")
+        raise ApiError(
+            409, "The mentor must pass calibration before approval", "calibration_required"
+        )
     profile.verification_status = "approved"
     mentor_user.is_mentor_verified = True
     audit.log(
@@ -174,7 +177,9 @@ def suspend_mentor(db: Session, mentor_user: User, *, actor: User, reason: str =
     db.commit()
 
 
-def eligible_mentors(db: Session, *, college_id: uuid.UUID, language: str, branch: str | None) -> list[User]:
+def eligible_mentors(
+    db: Session, *, college_id: uuid.UUID, language: str, branch: str | None
+) -> list[User]:
     rows = (
         db.query(User, MentorProfile)
         .join(MentorProfile, MentorProfile.user_id == User.id)
@@ -363,7 +368,11 @@ def _assert_accessible(db: Session, request: ReviewRequest, mentor: User) -> Non
     if request.status != ReviewRequestStatus.ASSIGNED.value:
         raise ApiError(409, "This review is closed", "review_closed")
     if request.expires_at is not None:
-        expires = request.expires_at if request.expires_at.tzinfo else request.expires_at.replace(tzinfo=UTC)
+        expires = (
+            request.expires_at
+            if request.expires_at.tzinfo
+            else request.expires_at.replace(tzinfo=UTC)
+        )
         if expires < datetime.now(UTC):
             request.status = ReviewRequestStatus.EXPIRED.value
             db.commit()
@@ -395,7 +404,7 @@ def mentor_view(db: Session, request_id: uuid.UUID, mentor: User) -> dict[str, A
         action="mentor.view_transcript",
         subject_kind="review_request",
         subject_id=request.id,
-        meta={"weights": rubric_weights(rubric["criteria"])},
+        meta={"weights": rubric_weights([dict(c) for c in rubric["criteria"]])},  # type: ignore[arg-type]
     )
     db.commit()
     return {
@@ -426,11 +435,16 @@ def _rubric_criteria(db: Session, college_id: uuid.UUID, interview: Interview | 
 
     version = interview.rubric_version if interview else "v2"
     row = rubric_for_version(db, college_id, version)
-    return [dict(c) for c in row.criteria]
+    return [dict(c) for c in row.criteria]  # type: ignore[misc]
 
 
 def submit_human_score(
-    db: Session, request_id: uuid.UUID, mentor: User, *, criteria: list[dict[str, Any]], comments: str
+    db: Session,
+    request_id: uuid.UUID,
+    mentor: User,
+    *,
+    criteria: list[dict[str, Any]],
+    comments: str,
 ) -> HumanScore:
     request = db.get(ReviewRequest, request_id)
     if request is None or request.college_id != mentor.college_id:
@@ -482,7 +496,7 @@ def _store_human(
         rubric = [dict(c) for c in PEER_CRITERIA]
     else:
         rubric = _rubric_criteria(db, request.college_id, interview)
-    weights = rubric_weights(rubric)
+    weights = rubric_weights([dict(c) for c in rubric])  # type: ignore[arg-type]
     cleaned = []
     for item in criteria:
         key = str(item.get("key", "")).strip()
@@ -504,7 +518,10 @@ def _store_human(
         )
     if not cleaned:
         raise ApiError(422, "Provide at least one valid rubric score", "invalid_criteria")
-    overall = round(sum(c["score"] / 10 * c["weight"] * 100 for c in cleaned), 1)
+    overall = round(
+        sum(float(str(c["score"])) / 10 * float(str(c["weight"])) * 100 for c in cleaned),
+        1,
+    )
     row = HumanScore(
         college_id=request.college_id,
         interview_id=request.interview_id,
@@ -526,7 +543,11 @@ def _store_human(
 
 
 def _flag_disagreement(db: Session, request: ReviewRequest) -> None:
-    ai = db.query(InterviewScore).filter(InterviewScore.interview_id == request.interview_id).one_or_none()
+    ai = (
+        db.query(InterviewScore)
+        .filter(InterviewScore.interview_id == request.interview_id)
+        .one_or_none()
+    )
     human = (
         db.query(HumanScore)
         .filter(HumanScore.review_request_id == request.id, HumanScore.source != "peer")
@@ -547,7 +568,11 @@ def reveal(db: Session, request: ReviewRequest, *, student: User) -> dict[str, A
         raise ForbiddenError("Not your review")
     if request.status != ReviewRequestStatus.SUBMITTED.value:
         raise ApiError(409, "Your mentor is still reviewing this interview", "review_pending")
-    ai_row = db.query(InterviewScore).filter(InterviewScore.interview_id == request.interview_id).one_or_none()
+    ai_row = (
+        db.query(InterviewScore)
+        .filter(InterviewScore.interview_id == request.interview_id)
+        .one_or_none()
+    )
     human_rows = (
         db.query(HumanScore)
         .filter(HumanScore.review_request_id == request.id)
@@ -592,7 +617,8 @@ def rate_mentor(
     request.student_rating = usefulness
     request.student_feedback = comment[:1000]
     db.add(row)
-    profile = profile_for(db, db.get(User, request.mentor_id)) if request.mentor_id else None
+    mentor_user = db.get(User, request.mentor_id) if request.mentor_id else None
+    profile = profile_for(db, mentor_user) if mentor_user else None
     if profile is not None:
         total = profile.rating_avg * profile.rating_count + usefulness
         profile.rating_count += 1
@@ -669,7 +695,9 @@ def _recent_partner(db: Session, user_id: uuid.UUID, partner_id: uuid.UUID, days
     )
 
 
-def invite_peer(db: Session, user: User, *, email: str, track_slug: str, language: str) -> PeerRound:
+def invite_peer(
+    db: Session, user: User, *, email: str, track_slug: str, language: str
+) -> PeerRound:
     partner = _same_college(db, user, email)
     if partner.id == user.id:
         raise ApiError(422, "Invite a classmate, not yourself", "self_invite")
@@ -742,7 +770,11 @@ def _populate_cards(db: Session, round_row: PeerRound, partner: User) -> None:
         .order_by(Resume.created_at.desc())
         .first()
     )
-    projects = [p.get("name", "") for p in (resume.parsed_data.get("projects") or [])[:3]] if resume else []
+    projects = (
+        [p.get("name", "") for p in (resume.parsed_data.get("projects") or [])[:3]]
+        if resume
+        else []
+    )
     try:
         llm = LLMClient(db, partner, feature="question_cards")
         cards, _ = llm.structured(
@@ -762,7 +794,11 @@ def _populate_cards(db: Session, round_row: PeerRound, partner: User) -> None:
     except Exception:
         db.rollback()
         round_row.cards = [
-            {"question": "Walk me through your strongest project.", "intent": "ownership", "difficulty": "medium"}
+            {
+                "question": "Walk me through your strongest project.",
+                "intent": "ownership",
+                "difficulty": "medium",
+            }
         ]
     round_row.rubric_sheet = [dict(c) for c in PEER_CRITERIA]
     round_row.status = "card_ready"
@@ -785,7 +821,9 @@ def peer_feedback(
     return round_row
 
 
-def peer_human_score(db: Session, round_row: PeerRound, rater: User, ratings: list[dict]) -> HumanScore:
+def peer_human_score(
+    db: Session, round_row: PeerRound, rater: User, ratings: list[dict]
+) -> HumanScore:
     """Peer scores are stored for the student's own practice view only."""
     target = round_row.partner_id if rater.id == round_row.host_id else round_row.host_id
     review = ReviewRequest(
@@ -873,7 +911,8 @@ def book(db: Session, user: User, payload: Any) -> SessionBooking:
     )
     if taken or not slot.is_open:
         raise ApiError(409, "That slot was just booked by someone else", "slot_taken")
-    profile = profile_for(db, db.get(User, slot.mentor_id))
+    mentor_user = db.get(User, slot.mentor_id)
+    profile = profile_for(db, mentor_user) if mentor_user else None
     if profile is None or profile.is_suspended:
         raise ApiError(409, "This mentor is unavailable", "mentor_unavailable")
     if _blocked(db, user.id, slot.mentor_id):
@@ -901,7 +940,9 @@ def book(db: Session, user: User, payload: Any) -> SessionBooking:
 
 
 def mark_no_show(db: Session, booking: SessionBooking, *, by: str, actor: User) -> SessionBooking:
-    credit = db.query(SessionCredit).filter(SessionCredit.user_id == booking.student_id).one_or_none()
+    credit = (
+        db.query(SessionCredit).filter(SessionCredit.user_id == booking.student_id).one_or_none()
+    )
     if by == "student":
         booking.status = "no_show_student"
         if credit is not None:
@@ -922,10 +963,14 @@ def mark_no_show(db: Session, booking: SessionBooking, *, by: str, actor: User) 
     return booking
 
 
-def cancel(db: Session, booking: SessionBooking, *, actor: User, reason: str, by_student: bool) -> SessionBooking:
+def cancel(
+    db: Session, booking: SessionBooking, *, actor: User, reason: str, by_student: bool
+) -> SessionBooking:
     booking.status = "cancelled"
     booking.cancellation_reason = reason[:1000]
-    credit = db.query(SessionCredit).filter(SessionCredit.user_id == booking.student_id).one_or_none()
+    credit = (
+        db.query(SessionCredit).filter(SessionCredit.user_id == booking.student_id).one_or_none()
+    )
     if by_student and credit is not None:
         credit.credits += 1
     db.commit()
@@ -982,11 +1027,7 @@ def mentor_agreement(db: Session, mentor_id: uuid.UUID) -> dict[str, Any]:
     )
     deltas: list[float] = []
     for request in rows:
-        scores = (
-            db.query(HumanScore)
-            .filter(HumanScore.review_request_id == request.id)
-            .all()
-        )
+        scores = db.query(HumanScore).filter(HumanScore.review_request_id == request.id).all()
         if len(scores) >= 2:
             deltas.append(abs(float(scores[0].overall or 0) - float(scores[1].overall or 0)))
     if not deltas:
@@ -997,6 +1038,3 @@ def mentor_agreement(db: Session, mentor_id: uuid.UUID) -> dict[str, Any]:
         "mean_delta": round(mean_delta, 2),
         "agreement": round(max(0.0, 1 - mean_delta / 100), 3),
     }
-
-
-

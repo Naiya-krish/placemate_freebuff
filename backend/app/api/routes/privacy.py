@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import date, datetime
+from datetime import date
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Request
 from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser, DbSession
-from app.core.config import settings
 from app.core.errors import ApiError, ForbiddenError
 from app.models.compliance import ConsentRecord, FeedbackReport, LegalDocument
 from app.schemas.phase2 import (

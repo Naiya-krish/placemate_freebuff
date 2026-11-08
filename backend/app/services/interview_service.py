@@ -11,7 +11,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.errors import ApiError, AIOutputError, BudgetExceededError, NotFoundError
+from app.core.errors import AIOutputError, ApiError, BudgetExceededError, NotFoundError
 from app.models.enums import ROUND_ORDER, InterviewStatus, QuestionStatus, Round, Speaker
 from app.models.interview import Interview, InterviewScore, InterviewTurn
 from app.models.resume import Resume
@@ -292,14 +292,10 @@ def generate_question(
             "EARLIER_ANSWERS", "\n".join(a[:300] for a in earlier[-4:]) or "none", max_chars=1600
         ),
         "reference_points": "- (see question bank)",
-        "track_context": (
-            f"Track: {interview.track_slug}. " if interview.track_slug else ""
-        ),
+        "track_context": (f"Track: {interview.track_slug}. " if interview.track_slug else ""),
     }
     if interview.current_round == Round.PROJECT.value and not followup:
-        variables["vehicle_hint"] = _pick_probe(
-            getattr(interview, "_probe_mode", None), projects
-        )
+        variables["vehicle_hint"] = _pick_probe(getattr(interview, "_probe_mode", None), projects)
     llm = LLMClient(db, user, feature="interview_question")
     prompt_id = "interview_followup" if followup else "interview_question"
     ai, meta = llm.structured(prompt_id, variables, InterviewQuestionAI, retries=1)
@@ -404,7 +400,11 @@ def submit_answer(
     if interview.current_index >= planned:
         step.round_completed = interview.current_round
         round_plan = interview.round_plan or [r.value for r in ROUND_ORDER]
-        current_idx = round_plan.index(interview.current_round) if interview.current_round in round_plan else len(round_plan) - 1
+        current_idx = (
+            round_plan.index(interview.current_round)
+            if interview.current_round in round_plan
+            else len(round_plan) - 1
+        )
         if current_idx >= len(round_plan) - 1:
             step.finished = True
             interview.current_index = planned
@@ -473,8 +473,14 @@ def score_finished_interview(
     db: Session, user: User, interview: Interview, rubric: RubricVersion
 ) -> dict[str, Any]:
     """Background-worker entry point. Never raises for a scoring failure."""
+    turns = (
+        db.query(InterviewTurn)
+        .filter(InterviewTurn.interview_id == interview.id)
+        .order_by(InterviewTurn.idx.asc())
+        .all()
+    )
     try:
-        result = score_interview(db, user, interview, rubric)
+        result = score_interview(db, user, interview, rubric, turns)
         interview.status = InterviewStatus.COMPLETED.value
         interview.completed_at = interview.completed_at or datetime.now(UTC)
         interview.scoring_status = "scored"

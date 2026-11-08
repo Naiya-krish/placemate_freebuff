@@ -248,6 +248,3 @@ def _owned_attempt(db: DbSession, user: User, attempt_id: uuid.UUID) -> Assessme
     if attempt is None or attempt.college_id != user.college_id or attempt.user_id != user.id:
         raise NotFoundError("Attempt not found")
     return attempt
-
-
-

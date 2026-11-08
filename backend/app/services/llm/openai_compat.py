@@ -39,6 +39,7 @@ class OpenAICompatibleProvider:
             "max_tokens": max_tokens,
             "response_format": {"type": "json_object"},
         }
+
         def _post() -> dict:
             try:
                 response = httpx.post(

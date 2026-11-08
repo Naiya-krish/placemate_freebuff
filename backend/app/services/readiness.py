@@ -42,7 +42,13 @@ WEIGHTS: dict[str, float] = {
 }
 TREND_WEIGHT = 0.05  # folded into the interview component, not a separate summand
 READY_THRESHOLD = 70
-BANDS = [(85, "exceptional"), (70, "interview-ready"), (55, "building"), (35, "warming-up"), (0, "starting")]
+BANDS = [
+    (85, "exceptional"),
+    (70, "interview-ready"),
+    (55, "building"),
+    (35, "warming-up"),
+    (0, "starting"),
+]
 
 
 @dataclass

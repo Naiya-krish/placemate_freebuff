@@ -5,10 +5,8 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, func
+from sqlalchemy import DateTime, ForeignKey, func
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column
-
-from app.db.columns import JSONType
 
 
 class TenantMixin:
@@ -28,9 +26,7 @@ class TenantMixin:
 class TimestampMixin:
     @declared_attr
     def created_at(cls) -> Mapped[datetime]:  # noqa: N805
-        return mapped_column(
-            DateTime(timezone=True), server_default=func.now(), nullable=False
-        )
+        return mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     @declared_attr
     def updated_at(cls) -> Mapped[datetime]:  # noqa: N805

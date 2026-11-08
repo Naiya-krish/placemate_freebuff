@@ -10,14 +10,14 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable, TypeVar
+from typing import Any
 
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
-T = TypeVar("T")
 RETRYABLE_STATUS = {408, 409, 425, 429, 500, 502, 503, 504}
 
 
@@ -81,7 +81,7 @@ def _is_retryable(exc: Exception) -> bool:
     )
 
 
-def call_with_resilience(
+def call_with_resilience[T](
     fn: Callable[[], T],
     *,
     provider: str,
@@ -113,8 +113,10 @@ def call_with_resilience(
                 breaker.record_failure()
                 raise
             retry_after = getattr(exc, "retry_after", None)
-            delay = float(retry_after) if retry_after else (
-                settings.llm_retry_backoff_seconds * (2**attempt)
+            delay = (
+                float(retry_after)
+                if retry_after
+                else (settings.llm_retry_backoff_seconds * (2**attempt))
             )
             logger.warning(
                 "llm_retry provider=%s attempt=%s delay=%.1fs error=%s",

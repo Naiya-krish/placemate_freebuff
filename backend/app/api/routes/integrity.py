@@ -28,7 +28,9 @@ router = APIRouter(tags=["integrity"])
 StaffUser = Annotated[User, Depends(require_roles(Role.OFFICER, Role.ADMIN, Role.FACULTY))]
 
 
-def _flag(user: User, db: DbSession, *, subject_kind: str, subject_id: uuid.UUID) -> IntegrityFlag | None:
+def _flag(
+    user: User, db: DbSession, *, subject_kind: str, subject_id: uuid.UUID
+) -> IntegrityFlag | None:
     return (
         db.query(IntegrityFlag)
         .filter(
@@ -41,7 +43,9 @@ def _flag(user: User, db: DbSession, *, subject_kind: str, subject_id: uuid.UUID
 
 
 @router.get("/integrity/interviews/{interview_id}", response_model=IntegritySummary)
-def interview_summary(interview_id: uuid.UUID, user: CurrentUser, db: DbSession) -> IntegritySummary:
+def interview_summary(
+    interview_id: uuid.UUID, user: CurrentUser, db: DbSession
+) -> IntegritySummary:
     if not is_enabled("INTEGRITY_ENABLED"):
         raise NotFoundError()
     interview = (
@@ -87,7 +91,10 @@ def contest_interview(
         subject_id=interview_id,
     )
     db.commit()
-    return {"status": "contested", "message": "A reviewer will look at this before anything is used."}
+    return {
+        "status": "contested",
+        "message": "A reviewer will look at this before anything is used.",
+    }
 
 
 @router.get("/integrity/accommodations")

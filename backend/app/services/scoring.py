@@ -29,7 +29,7 @@ from app.models.resume import Resume
 from app.models.rubric import RubricVersion
 from app.models.user import User
 from app.prompts import prompt_version
-from app.schemas.ai import FeedbackAI, RubricScoreAI
+from app.schemas.ai import RubricScoreAI
 from app.services.defaults import apply_track_weights, rubric_weights
 from app.services.llm.client import LLMClient
 from app.services.safety import fence_untrusted, normalise_for_match, sanitize_text
@@ -112,19 +112,30 @@ _QUOTE_NOISE = re.compile(r"[\u2018\u2019\u201c\u201d\"`]")
 
 
 def _candidate_corpus(turns: list[InterviewTurn]) -> str:
-    return normalise_for_match(_QUOTE_NOISE.sub("", " \n ".join(t.content for t in turns if t.speaker == "candidate")))
+    return normalise_for_match(
+        _QUOTE_NOISE.sub("", " \n ".join(t.content for t in turns if t.speaker == "candidate"))
+    )
 
 
 def quote_is_verbatim(quote: str, corpus: str) -> bool:
-    """Deterministic check: the quoted span exists in the candidate's own words."""
-    cleaned = normalise_for_match(_QUOTE_NOISE.sub("", quote or "")).rstrip(" .…")
+    """Deterministic check: the quoted span exists in the candidate's own words.
+
+    A model may join two adjacent phrases with an ellipsis. That is accepted only
+    when every piece exists in order, so a stitched sentence that skips words
+    cannot pass as a verbatim quote.
+    """
+    cleaned = normalise_for_match(_QUOTE_NOISE.sub("", quote or "")).rstrip(" .\u2026")
     if len(cleaned) < 8:
         return False
     if cleaned in corpus:
         return True
-    # Tolerate models that stitch two adjacent phrases with an ellipsis.
-    parts = [part.strip() for part in re.split(r"\.{2,}|…", cleaned) if len(part.strip()) >= 8]
-    return bool(parts) and all(part in corpus for part in parts)
+    parts = [part.strip() for part in re.split(r"\.{2,}|\u2026", cleaned) if part.strip()]
+    if len(parts) < 2 or any(len(part) < 4 for part in parts):
+        return False
+    if not all(part in corpus for part in parts):
+        return False
+    positions = [corpus.find(part) for part in parts]
+    return all(a < b for a, b in zip(positions, positions[1:], strict=False))
 
 
 def anchors_block(db: Session, college_id: Any, rubric: RubricVersion) -> str:
@@ -147,8 +158,8 @@ def anchors_block(db: Session, college_id: Any, rubric: RubricVersion) -> str:
             for example in examples:
                 lines.append(f"- {key} @ {example.level}/10: {example.example}")
         else:
-            for level, example in DEFAULT_ANCHORS.get(key, {}).items():
-                lines.append(f"- {key} @ {level}/10: {example}")
+            for anchor_level, anchor_example in DEFAULT_ANCHORS.get(key, {}).items():
+                lines.append(f"- {key} @ {anchor_level}/10: {anchor_example}")
     return "\n".join(lines) or "- (no anchors registered)"
 
 
@@ -284,7 +295,7 @@ def score_interview(
             {
                 "key": key,
                 "label": rubric_criterion["label"],
-                "weight": float(rubric_criterion["weight"]),
+                "weight": float(str(rubric_criterion["weight"])),
                 "score": score,
                 "note": reference["note"],
                 "improvement": reference["improvement"],
@@ -294,11 +305,15 @@ def score_interview(
         )
 
     overall = round(
-        sum(float(m["score"]) / 10 * weights[m["key"]] * 100 for m in medians),
+        sum(float(str(m["score"])) / 10 * weights[str(m["key"])] * 100 for m in medians),  # type: ignore[arg-type]
         1,
     )
     sample_overalls = [
-        sum(int(c.score) / 10 * weights[c.key] * 100 for c in sample.criteria if c.key in weights)
+        sum(
+            int(c.score) / 10 * weights[str(c.key)] * 100
+            for c in sample.criteria
+            if str(c.key) in weights
+        )
         for sample in samples
     ]
     spread = round(max(sample_overalls) - min(sample_overalls), 1) if sample_overalls else 0.0
@@ -327,7 +342,9 @@ def score_interview(
     interview.rubric_scores = medians
     interview.feedback = feedback
     interview.variance_flag = variance_flag
-    interview.needs_review = variance_flag or bool(low_confidence) or bool(second_judge.get("disagrees"))
+    interview.needs_review = (
+        variance_flag or bool(low_confidence) or bool(second_judge.get("disagrees"))
+    )
     interview.prompt_version = prompt_version("scoring")
     interview.rubric_version = rubric.version
     interview.model = meta_model
@@ -407,7 +424,11 @@ def _second_judge(
     except AIOutputError:
         return {"status": "failed"}
     overall = round(
-        sum(int(c.score) / 10 * weights[c.key] * 100 for c in sample.criteria if c.key in weights),
+        sum(
+            int(c.score) / 10 * weights[str(c.key)] * 100
+            for c in sample.criteria
+            if str(c.key) in weights
+        ),
         1,
     )
     primary = median_float(
@@ -442,6 +463,3 @@ def _mark_scoring_failed(db: Session, interview: Interview, reason: str) -> None
     row.scoring_status = "scoring_failed"
     row.error = reason[:500]
     db.flush()
-
-
-

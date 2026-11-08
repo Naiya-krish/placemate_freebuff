@@ -350,7 +350,9 @@ def _assessment_scores(db: Session, user: User) -> list[dict]:
         {
             "kind": assessment.kind,
             "title": assessment.title,
-            "percent": round(float(attempt.score or 0) / max(1.0, float(attempt.max_score or 1)) * 100),
+            "percent": round(
+                float(attempt.score or 0) / max(1.0, float(attempt.max_score or 1)) * 100
+            ),
             "completed_at": attempt.submitted_at.isoformat() if attempt.submitted_at else None,
         }
         for attempt, assessment in rows

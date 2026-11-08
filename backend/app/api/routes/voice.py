@@ -25,8 +25,8 @@ from app.core.ratelimit import limiter
 from app.models.enums import Role
 from app.providers.stt import get_stt_provider
 from app.providers.tts import get_tts_provider
-from app.schemas.phase2 import VoiceSpeakIn, VoiceTranscribeOut
 from app.schemas.dashboard import UsageSummary
+from app.schemas.phase2 import VoiceSpeakIn, VoiceTranscribeOut
 from app.services import consent
 from app.services.cost import usage_summary
 
@@ -36,7 +36,8 @@ router = APIRouter(tags=["voice"])
 MAX_AUDIO_BYTES = 8 * 1024 * 1024  # ~3 minutes of webm/opus
 FILLERS = {"um", "uh", "erm", "like", "you know", "actually", "basically", "so yeah"}
 FILLER_PATTERNS = [
-    re.compile(rf"\b{re.escape(filler)}\b", re.IGNORECASE) for filler in sorted(FILLERS, key=len, reverse=True)
+    re.compile(rf"\b{re.escape(filler)}\b", re.IGNORECASE)
+    for filler in sorted(FILLERS, key=len, reverse=True)
 ]
 
 
@@ -78,7 +79,9 @@ async def transcribe(
     if not payload:
         raise ApiError(422, "The recording was empty. Please try again.", "empty_audio")
     if len(payload) > MAX_AUDIO_BYTES:
-        raise ApiError(413, "That recording is too long. Keep it under 3 minutes.", "audio_too_long")
+        raise ApiError(
+            413, "That recording is too long. Keep it under 3 minutes.", "audio_too_long"
+        )
 
     provider = get_stt_provider()
     result = await run_in_threadpool(provider.transcribe, payload, language=language)
@@ -116,6 +119,3 @@ def speak(payload: VoiceSpeakIn, user: CurrentUser, db: DbSession) -> Response:
 def voice_usage(user: CurrentUser, db: DbSession) -> UsageSummary:
     require_flag("VOICE_ENABLED")
     return usage_summary(db, user)
-
-
-

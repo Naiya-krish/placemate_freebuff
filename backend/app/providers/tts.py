@@ -59,8 +59,8 @@ class GoogleTTS:
     def synthesise(self, text: str, *, language: str = "en") -> SpeechResult:
         try:
             import google.auth
-            from google.auth.transport.requests import Request as GoogleRequest
             import httpx
+            from google.auth.transport.requests import Request as GoogleRequest
         except ImportError as exc:  # pragma: no cover
             raise RuntimeError("google-auth and httpx are required for Google TTS") from exc
         credentials, _ = google.auth.default(

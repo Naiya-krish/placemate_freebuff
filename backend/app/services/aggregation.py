@@ -17,8 +17,9 @@ is hiding instead of pretending the data is complete.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any, Iterable
+from typing import Any
 
 from app.core.config import settings
 
