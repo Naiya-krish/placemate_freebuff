@@ -27,13 +27,17 @@ they are not lost:
 | Item | Detail | Slice |
 | --- | --- | --- |
 | ~~`CLAUDE.md` drift~~ | **Done** — now byte-identical; guarded by `tests/test_docs_integrity.py` | A1 |
-| Pending P0 fixes uncommitted | Mentor authz + officer consent read live only in the working tree | A2 |
-| Dangling `STUDY_ENABLED`; two flag sources | No route reads `STUDY_ENABLED` | A3 |
+| Pending P0 fixes uncommitted | Mentor authz + officer consent read live only in the working tree | **A1 done** |
+| Dangling `STUDY_ENABLED`; two flag sources | **A3 done** — single flag source; `STUDY_ENABLED` now gates the L6 pilot endpoints |
 | ~~Duplicate `messages/phase2.{en,hi,bn}.json`~~ | **Done** — used to repair the mojibake `bn.json`, then removed | A4 |
-| Command palette incomplete | No roadmap, tracks, tests, GD, peer, sessions, mentor, privacy | A5 |
+| Command palette incomplete | **A4 done** — one `useNavItems()` list feeds sidebar, mobile bar and ⌘K |
 | ~~Interview adaptivity is a word-count gate~~ | **B1 done** — plan, sections, per-section probe budget. Substance-based probing is still B3 | B1, B3 |
 | ~~`reference_points` hard-coded~~ | **Done in B1** — now from `QuestionBank.reference_key_points` | B1 |
-| Interview plan is client-mirrored for preview | Preview constants in `frontend/src/lib/interview-plan.ts` duplicate `FOCUS_SECTIONS`; pinned by a backend test, but a shared schema/spec export would be better | A3 |
+| Scoring ran in the WebSocket request | **A5 done** — queued by default; sync is an explicit, logged fallback | A5 |
+| `docs/design.md` / `docs/adr/` missing | **A2 done** — created, and `test_docs_integrity` fails on a referenced-but-missing path | A2 |
+| Admin UI for content gate, settings, queues, anchors | API is correct and now flag-gated; the **page** is still missing | D1 |
+| ARQ scoring never exercised against a real Redis | Queue path verified only by unit tests + unreachable-Redis path | D4 |
+| Interview plan is client-mirrored for preview | Preview constants in `frontend/src/lib/interview-plan.ts` duplicate `FOCUS_SECTIONS`; pinned by a backend test (ADR-014), but a shared schema/spec export would be better | A3 |
 | No structured project evidence | Only the first project name reaches the prompt | B2 |
 | No per-question evaluation | Whole-interview score only | B4 |
 | No company / JD-driven interview | JD used for resume scoring only | C4 |

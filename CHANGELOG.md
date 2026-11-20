@@ -4,7 +4,34 @@ All notable changes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning once it leaves Phase 1.
 
-## [Unreleased] — slice B1 (interview plan) + documentation/translation repairs
+## [Unreleased] — stabilization (Phase A of the audit roadmap)
+
+No new features. Correctness, security and incomplete workflows only. Full detail in
+[`docs/STABILIZATION_REPORT.md`](docs/STABILIZATION_REPORT.md).
+
+### Security
+- **`.env.example` held a real-looking `JWT_SECRET`.** Reset to a placeholder. The value never
+  reached git history; the production guard rejects `replace-me`, so it is now correct.
+- **`STUDY_ENABLED` gated nothing while the L6 pilot endpoints** (content gate, calibration sets,
+  settings, review queues, demo data) **were open to any admin**. Now 404 via `require_study`.
+- The working tree — including the P0 mentor-authz and officer-consent fixes — is committed and
+  tagged `pre-audit-baseline`.
+
+### Fixed
+- `feature_flags` is derived from the declared booleans, so `/config` and `flag()` cannot disagree
+  (a kill switch that lies). `CONTENT_GATE_ENABLED` and `JUDGE0_ENABLED` added — they were real
+  switches invisible in `/config`.
+- **Scoring ran inside the WebSocket request.** It is now queued by default (`SCORING_ASYNC_ENABLED`):
+  the interview is marked `COMPLETED` before any model call, the socket closes, and the feedback page
+  polls until the score lands. The synchronous path is an explicit, logged fallback.
+- **The command palette reached 6 of 12 destinations.** `hooks/use-nav-items.ts` is now the single
+  nav list for the sidebar, mobile bar and ⌘K.
+
+### Docs
+- **`docs/design.md`** created — the token document `AGENTS.md` §8 points at.
+- **`docs/adr/`** created with ADR-011…017 for the B1 and Phase-A decisions.
+- `PLANNING.md` no longer claims Phase 3 is unbuilt; `test_docs_integrity.py` now fails on any
+  `docs/` path `AGENTS.md` references but that does not exist.
 
 Behind `INTERVIEW_PLAN_ENABLED` (**off by default**). With the flag off, request
 bodies, prompts and question selection are unchanged.
