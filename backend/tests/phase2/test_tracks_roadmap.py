@@ -115,10 +115,16 @@ def test_planner_is_deterministic() -> None:
         "sql": Proficiency("sql", 0.1, 0.1, True),
     }
     first = roadmap_planner.plan(
-        nodes=nodes, proficiency=proficiency, deadline=date.today() + timedelta(days=56), daily_minutes=45
+        nodes=nodes,
+        proficiency=proficiency,
+        deadline=date.today() + timedelta(days=56),
+        daily_minutes=45,
     )
     second = roadmap_planner.plan(
-        nodes=nodes, proficiency=proficiency, deadline=date.today() + timedelta(days=56), daily_minutes=45
+        nodes=nodes,
+        proficiency=proficiency,
+        deadline=date.today() + timedelta(days=56),
+        daily_minutes=45,
     )
     assert first.inputs_hash == second.inputs_hash
     assert [t.as_dict() for t in first.tasks] == [t.as_dict() for t in second.tasks]

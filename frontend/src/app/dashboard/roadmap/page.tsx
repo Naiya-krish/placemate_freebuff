@@ -3,7 +3,15 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { CalendarDays, Check, Clock, Map as MapIcon, RefreshCw, SkipForward, Timer } from "lucide-react";
+import {
+  CalendarDays,
+  Check,
+  Clock,
+  Map as MapIcon,
+  RefreshCw,
+  SkipForward,
+  Timer,
+} from "lucide-react";
 import { AppShell, ErrorState, FullPageLoader, PageHeading } from "@/components/app-shell";
 import { EmptyState, ScoreDisclaimer, SkeletonRows, StatTile } from "@/components/phase2/common";
 import { Badge } from "@/components/ui/badge";

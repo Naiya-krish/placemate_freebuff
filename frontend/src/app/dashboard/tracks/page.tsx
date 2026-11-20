@@ -191,16 +191,15 @@ function BridgeBuilder() {
     queryFn: () => api.get<Resume[]>("/resumes"),
   });
   const build = useMutation({
-    mutationFn: (resumeId: string) =>
-      phase2Api.bridgeResume(resumeId, "core-to-it", "IT services"),
+    mutationFn: (resumeId: string) => phase2Api.bridgeResume(resumeId, "core-to-it", "IT services"),
   });
 
   const draft = build.data as
     | {
-      sections: Array<{ original: string; rewritten: string; transferable_skill: string }>;
-      gaps: Array<{ item: string; reason: string }>;
-      guard_report: { accepted: number; rejected: number };
-    }
+        sections: Array<{ original: string; rewritten: string; transferable_skill: string }>;
+        gaps: Array<{ item: string; reason: string }>;
+        guard_report: { accepted: number; rejected: number };
+      }
     | undefined;
 
   return (

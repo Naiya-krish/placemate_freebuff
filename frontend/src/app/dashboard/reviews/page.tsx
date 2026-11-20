@@ -1,16 +1,11 @@
- "use client";
+"use client";
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { Eye, GraduationCap, Star } from "lucide-react";
 import { AppShell, ErrorState, FullPageLoader, PageHeading } from "@/components/app-shell";
-import {
-  EmptyState,
-  ScoreDisclaimer,
-  SectionLink,
-  SkeletonRows,
-} from "@/components/phase2/common";
+import { EmptyState, ScoreDisclaimer, SectionLink, SkeletonRows } from "@/components/phase2/common";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -141,7 +136,10 @@ export default function ReviewsPage() {
               />
             ) : null}
             {(reviewsQuery.data ?? []).length === 0 && !reviewsQuery.isLoading ? (
-              <EmptyState title="No reviews yet" body="Request one above once an interview is scored." />
+              <EmptyState
+                title="No reviews yet"
+                body="Request one above once an interview is scored."
+              />
             ) : null}
             {(reviewsQuery.data ?? []).map((review) => (
               <Card key={review.id}>

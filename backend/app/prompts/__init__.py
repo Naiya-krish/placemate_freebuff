@@ -79,6 +79,30 @@ def get_prompt(prompt_id: str) -> PromptSpec:
         raise PromptNotFoundError(prompt_id) from exc
 
 
+def get_compatible_prompt(prompt_id: str, variables: dict[str, Any]) -> PromptSpec:
+    """Newest version whose placeholders are all supplied by ``variables``.
+
+    Prompt versions are gated by capability, not by a global bump: a caller that
+    does not pass the variables a newer version requires keeps resolving to the
+    last version it fully satisfies. That is what makes an additive prompt version
+    safe for every existing call path.
+    """
+    specs = load_prompts()
+    supplied = set(variables)
+    for pid in sorted(specs, key=lambda p: _version_key(specs[p]), reverse=True):
+        if not (pid == prompt_id or pid.startswith(f"{prompt_id}:")):
+            continue
+        required = set(re.findall(r"\{\{\s*(\w+)\s*\}\}", specs[pid].body))
+        if required <= supplied:
+            return specs[pid]
+    raise PromptNotFoundError(prompt_id)
+
+
+def _version_key(spec: PromptSpec) -> tuple[int, str]:
+    version = spec.version.lstrip("v")
+    return (int(version) if version.isdigit() else 0, spec.id)
+
+
 def prompt_version(prompt_id: str) -> str:
     return get_prompt(prompt_id).version
 

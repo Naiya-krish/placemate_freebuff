@@ -308,6 +308,24 @@ variables for dark/light; gradient accent `#7C5CFF → #22D3EE`; fonts loaded vi
 Fonts with system fallbacks; `prefers-reduced-motion` disables orb/confetti.
 **Consequences:** Smaller dependency surface, predictable builds, accessible defaults.
 
+### ADR-011 — Plan the interview before generating questions
+**Status:** accepted for the next slice (documentation-only; not implemented yet).
+**Context:** A three-round interview with a flat 3/3/2 question count lets "technical depth"
+depend on retrieval luck. `AGENTS.md` §15 requires the interviewer to cover conceptual depth,
+project architecture, trade-offs, DB/API design, security, debugging, performance, scalability,
+system design and practical implementation, with adaptive probing. Today the follow-up gate is an
+answer-length check (`word_count < 150`, project round only, max 2) and the prompt's
+`reference_points` block is hard-coded empty.
+**Decision:** Introduce a deterministic, rubric-aware **interview plan** (sections → dimension,
+target depth, question slots, probe budget), persisted on the interview, and have question
+generation read the current section instead of a flat round topic map. The planner is code, not a
+model call, so coverage is testable and no question type is invented by the LLM. Project evidence
+is supplied to the prompt as fenced, candidate-stated data. New behaviour lands behind a new
+flag, off by default; with the flag off the existing behaviour is unchanged.
+**Consequences:** One nullable JSON column plus a defaulted, indexed `questions.dimension`; the
+scoring pipeline, rubric and fairness rules are untouched. Per-question evaluation and
+substance-based probing build on the same plan (see `docs/EVOLUTION_AUDIT.md` §4, B1–B4).
+
 ## 9. Deployment topology
 
 ```mermaid

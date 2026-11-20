@@ -132,7 +132,11 @@ export default function DiscussionPage() {
                       )}
                     >
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">
-                        {turn.speaker === "moderator" ? t("moderator") : mine ? t("you") : turn.speaker}
+                        {turn.speaker === "moderator"
+                          ? t("moderator")
+                          : mine
+                            ? t("you")
+                            : turn.speaker}
                       </p>
                       <p className="mt-0.5">{turn.content}</p>
                       {turn.flags?.length ? (

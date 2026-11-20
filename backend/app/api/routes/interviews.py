@@ -49,6 +49,7 @@ from app.services.interview_service import (
     finish_interview,
     get_owned_interview,
     hint_for,
+    plan_summary,
     rubric_for_interview,
     score_finished_interview,
     start_interview,
@@ -70,6 +71,41 @@ class AnswerFrame(BaseModel):
 
 def _rubric(db: DbSession, user: User) -> RubricVersion:
     return ensure_default_rubric(db, user.college_id)
+
+
+async def _send_section(
+    websocket: WebSocket, interview: Interview, *, include_probe: bool = False
+) -> None:
+    """Announce the current planned section, if the interview has a plan.
+
+    Clients that do not know the event ignore it; the question message is
+    unchanged, so nothing breaks when the plan flag is off. A follow-up keeps the
+    section of the question it probes, so it is only announced when asked to.
+    """
+    from app.services.interview_planner import current_section
+
+    interview_obj: Interview = interview
+    index = (
+        max(0, int(interview_obj.current_index) - 1)
+        if include_probe
+        else int(interview_obj.current_index)
+    )
+    section = current_section(
+        getattr(interview_obj, "plan", None) or {},
+        round_name=interview_obj.current_round,
+        index=index,
+    )
+    if not section:
+        return
+    await websocket.send_json(
+        {
+            "type": "section",
+            "round": section.get("round", interview.current_round),
+            "dimension": section.get("dimension", ""),
+            "depth": section.get("depth", "medium"),
+            "goal": section.get("goal", ""),
+        }
+    )
 
 
 @router.get("/rubrics/active", response_model=RubricOut)
@@ -143,6 +179,7 @@ def create(
         mode=payload.mode,
         language=language or "en",
         phase=payload.phase,
+        focus=payload.focus if is_enabled("INTERVIEW_PLAN_ENABLED") else None,
     )
     db.commit()
     db.refresh(interview)
@@ -175,6 +212,7 @@ def get_interview(interview_id: uuid.UUID, user: CurrentUser, db: DbSession) -> 
         .all()
     )
     base = InterviewOut.model_validate(interview)
+    base.plan_summary = plan_summary(interview)
     return InterviewDetail(
         **base.model_dump(),
         rubric_scores=interview.rubric_scores,
@@ -480,12 +518,14 @@ async def interview_ws(websocket: WebSocket, interview_id: uuid.UUID) -> None:
                 "deadline_at": interview.deadline_at.isoformat() if interview.deadline_at else None,
                 "integrity": is_enabled("INTEGRITY_ENABLED"),
                 "xp": user.xp,
+                "plan": plan_summary(interview),
             }
         )
         if turns:
             # Reconnect resumes at the current question, not from the start.
             last_question = next((t for t in reversed(turns) if t.speaker == "interviewer"), None)
             if last_question:
+                await _send_section(websocket, interview)
                 await websocket.send_json(
                     {
                         "type": "question",
@@ -500,6 +540,7 @@ async def interview_ws(websocket: WebSocket, interview_id: uuid.UUID) -> None:
             await websocket.send_json({"type": "typing", "on": True})
             question = await run_in_threadpool(start_interview, db, user, interview)
             db.commit()
+            await _send_section(websocket, interview)
             await websocket.send_json(
                 {
                     "type": "question",
@@ -626,6 +667,10 @@ async def interview_ws(websocket: WebSocket, interview_id: uuid.UUID) -> None:
                         }
                     )
                 if step.question is not None:
+                    # Announce the section whenever the question changes section:
+                    # a new round, a new dimension inside a round, or a probe.
+                    if step.next_round or not step.question.is_followup:
+                        await _send_section(websocket, interview)
                     await websocket.send_json(
                         {
                             "type": "question",

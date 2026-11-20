@@ -106,7 +106,10 @@ export default function TestsPage() {
               <ErrorState message={(testsQuery.error as Error).message} />
             ) : null}
             {(testsQuery.data ?? []).length === 0 && !testsQuery.isLoading ? (
-              <EmptyState title="No tests published" body="Your college has not published a set yet." />
+              <EmptyState
+                title="No tests published"
+                body="Your college has not published a set yet."
+              />
             ) : null}
             {(testsQuery.data ?? []).map((assessment) => (
               <Card key={assessment.id}>
@@ -284,9 +287,12 @@ function TestRunner({ assessments }: { assessments: Assessment[] }) {
       <Card>
         <CardHeader>
           <div>
-            <CardTitle className="text-sm">{t("question", { current: index + 1, total: attempt.questions.length })}</CardTitle>
+            <CardTitle className="text-sm">
+              {t("question", { current: index + 1, total: attempt.questions.length })}
+            </CardTitle>
             <CardDescription>
-              {answeredCount}/{attempt.questions.length} answered · {t("timeLeft")} {formatDuration(remaining)}
+              {answeredCount}/{attempt.questions.length} answered · {t("timeLeft")}{" "}
+              {formatDuration(remaining)}
             </CardDescription>
           </div>
           {selected.integrity_enabled ? <Badge variant="warning">{t("signals")}</Badge> : null}
@@ -381,4 +387,3 @@ function Result({ result }: { result: AttemptResult }) {
     </div>
   );
 }
-

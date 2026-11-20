@@ -51,7 +51,9 @@ describe("i18n message parity", () => {
             continue;
           }
           expect(typeof translated, `${code}:${here}`).toBe("string");
-          expect((translated as string).trim().length, `${code}:${here} is empty`).toBeGreaterThan(0);
+          expect((translated as string).trim().length, `${code}:${here} is empty`).toBeGreaterThan(
+            0,
+          );
           const expected = ((value as string).match(/\{\w+\}/g) ?? []).sort();
           const actual = ((translated as string).match(/\{\w+\}/g) ?? []).sort();
           expect(actual, `${code}:${here} placeholders`).toEqual(expected);
@@ -60,4 +62,26 @@ describe("i18n message parity", () => {
       walk(english, messages as Messages, "");
     });
   }
+
+  // A translation file decoded with the wrong encoding turns UTF-8 Bengali into
+  // strings like "à¦†à¦ªà¦¨à¦¾à¦°". That shipped once and every Bengali screen was
+  // unreadable, so it is a test now rather than a code review note.
+  it("has no mojibake in any locale", () => {
+    const MOJIBAKE = /[ÃÂ]|à[¦§]|â€/;
+    for (const [code, messages] of Object.entries(LOCALES)) {
+      const flat = flatten(messages as Messages);
+      const bad = flat.filter((key) => {
+        const value = key.split(".").reduce<unknown>((node, part) => {
+          return (node as Record<string, unknown> | undefined)?.[part];
+        }, messages);
+        return typeof value === "string" && MOJIBAKE.test(value);
+      });
+      expect(bad, `${code} has mojibake strings`).toEqual([]);
+    }
+  });
+
+  it("keeps real Bengali script in bn, not a Latin transliteration", () => {
+    const bengali = JSON.stringify(bn.phase2);
+    expect((bengali.match(/[\u0980-\u09FF]/g) ?? []).length).toBeGreaterThan(100);
+  });
 });

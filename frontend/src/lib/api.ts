@@ -181,8 +181,7 @@ export const phase2Api = {
   consent: () => api.get<ConsentState>("/consent"),
   setConsent: (purpose: string, granted: boolean) =>
     api.post<ConsentState>("/consent", { purpose, granted }),
-  consentHistory: () =>
-    api.get<Array<Record<string, unknown>>>("/privacy/consent-history"),
+  consentHistory: () => api.get<Array<Record<string, unknown>>>("/privacy/consent-history"),
   exportData: () => api.get<Record<string, unknown>>("/privacy/export"),
   legal: () => api.get<LegalDocument[]>("/legal"),
   legalDoc: (slug: string) => api.get<LegalDocument>(`/legal/${slug}`),
@@ -274,8 +273,7 @@ export const phase2Api = {
     api.post<{ id: string }>("/reports", { reported_id, reason, detail, session_kind: "peer" }),
 
   assessments: () => api.get<Assessment[]>("/assessments/available"),
-  startAttempt: (assessmentId: string) =>
-    api.post<Attempt>(`/assessments/${assessmentId}/attempt`),
+  startAttempt: (assessmentId: string) => api.post<Attempt>(`/assessments/${assessmentId}/attempt`),
   acceptIntegrity: (assessmentId: string) =>
     api.post<Assessment>(`/assessments/${assessmentId}/consent`, { version: "2026-01" }),
   answerAttempt: (
@@ -283,13 +281,13 @@ export const phase2Api = {
     question_id: string,
     answer: number | string,
     signals?: Record<string, unknown>,
-  ) => api.post<{ saved: boolean }>(`/attempts/${attemptId}/answer`, {
-    question_id,
-    answer,
-    signals,
-  }),
-  submitAttempt: (attemptId: string) =>
-    api.post<AttemptResult>(`/attempts/${attemptId}/submit`),
+  ) =>
+    api.post<{ saved: boolean }>(`/attempts/${attemptId}/answer`, {
+      question_id,
+      answer,
+      signals,
+    }),
+  submitAttempt: (attemptId: string) => api.post<AttemptResult>(`/attempts/${attemptId}/submit`),
   codeProblems: () => api.get<Array<Record<string, unknown>>>("/coding/problems"),
   runCode: (body: {
     problem_id: string;

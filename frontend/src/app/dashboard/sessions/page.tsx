@@ -94,16 +94,13 @@ export default function SessionsPage() {
                       <p className="text-xs font-semibold">{formatSlot(slot.starts_at)}</p>
                       <p className="text-[10px] text-muted">
                         {formatDuration(
-                          (new Date(slot.ends_at).getTime() - new Date(slot.starts_at).getTime()) / 1000,
+                          (new Date(slot.ends_at).getTime() - new Date(slot.starts_at).getTime()) /
+                            1000,
                         )}{" "}
                         · {slot.languages.join(", ").toUpperCase()}
                       </p>
                     </div>
-                    <Button
-                      size="sm"
-                      loading={book.isPending}
-                      onClick={() => book.mutate(slot.id)}
-                    >
+                    <Button size="sm" loading={book.isPending} onClick={() => book.mutate(slot.id)}>
                       {t("book")}
                     </Button>
                   </div>
@@ -144,11 +141,7 @@ export default function SessionsPage() {
                         </Button>
                       ) : null}
                       {booking.status === "booked" ? (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => cancel.mutate(booking.id)}
-                        >
+                        <Button size="sm" variant="ghost" onClick={() => cancel.mutate(booking.id)}>
                           {t("cancel")}
                         </Button>
                       ) : null}

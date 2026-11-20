@@ -236,7 +236,17 @@
     "xpLeft": "{xp} XP",
     "error": "The room hit a problem. Your progress is saved — rejoin to continue.",
     "answered": "{count} answers",
-    "finalScore": "Final score"
+    "finalScore": "Final score",
+    "focus": "What should this interview focus on?",
+    "focusMixed": "Mixed interview",
+    "focusProject": "Project deep-dive",
+    "focusTechnical": "Technical depth",
+    "focusSystemDesign": "System design",
+    "focusHint": "The plan is fixed before you start. It decides which engineering dimensions are examined, not the questions themselves.",
+    "planPreview": "Interview plan",
+    "planPreviewHint": "Sections this interview will cover, in order.",
+    "planOffNote": "Planned interviews are switched off in this environment.",
+    "sectionNow": "Now assessing"
   },
   "feedback": {
     "title": "Interview feedback",

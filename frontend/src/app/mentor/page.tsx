@@ -72,10 +72,7 @@ function Onboarding() {
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["mentor-profile"] }),
   });
   const calibration = useMutation({
-    mutationFn: () =>
-      phase2Api.calibrate(
-        scores.map((value) => ({ overall: Number(value) || 0 })),
-      ),
+    mutationFn: () => phase2Api.calibrate(scores.map((value) => ({ overall: Number(value) || 0 }))),
   });
 
   const profile = profileQuery.data;
@@ -169,7 +166,9 @@ function Onboarding() {
           {calibration.data ? (
             <p
               className={
-                calibration.data.passed ? "mt-2 text-[11px] text-success" : "mt-2 text-[11px] text-warning"
+                calibration.data.passed
+                  ? "mt-2 text-[11px] text-success"
+                  : "mt-2 text-[11px] text-warning"
               }
             >
               {calibration.data.message}
@@ -368,9 +367,7 @@ function BlindReview({ requestId }: { requestId: string }) {
       <Button size="sm" loading={submit.isPending} onClick={() => submit.mutate()}>
         {t("submit")}
       </Button>
-      {submit.isSuccess ? (
-        <p className="text-[11px] text-success">{t("submitted")}</p>
-      ) : null}
+      {submit.isSuccess ? <p className="text-[11px] text-success">{t("submitted")}</p> : null}
     </div>
   );
 }

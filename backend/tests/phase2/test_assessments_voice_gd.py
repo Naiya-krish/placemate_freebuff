@@ -153,9 +153,7 @@ def test_aptitude_grading_and_timer(client: TestClient, db, student) -> None:
     assert body["max_score"] > 0
     assert body["disclaimer"] == "Practice guidance, not a hiring decision."
     # Submitting twice is rejected only when starting again.
-    again = client.post(
-        f"/api/v1/assessments/{assessment_id}/attempt", headers=auth_headers(token)
-    )
+    again = client.post(f"/api/v1/assessments/{assessment_id}/attempt", headers=auth_headers(token))
     assert again.status_code == 409
 
 
@@ -185,11 +183,7 @@ def test_coding_hidden_cases_are_not_returned(client: TestClient, db, student) -
     college, account = student
     from app.models.assessment import CodingProblem
 
-    problem = (
-        db.query(CodingProblem)
-        .filter(CodingProblem.college_id == college.id)
-        .first()
-    )
+    problem = db.query(CodingProblem).filter(CodingProblem.college_id == college.id).first()
     assert problem is not None
     response = client.post(
         "/api/v1/coding/run",
@@ -280,7 +274,9 @@ def test_group_discussion_turn_and_scoring(client: TestClient, db, student) -> N
     turn = client.post(
         f"/api/v1/gd/{session_id}/turn",
         headers=auth_headers(token),
-        json={"message": "I think colleges should need a project before granting certification credit."},
+        json={
+            "message": "I think colleges should need a project before granting certification credit."
+        },
     )
     assert turn.status_code == 200, turn.text
     assert len(turn.json()["transcript"]) > 1
@@ -308,9 +304,13 @@ def test_gd_injection_does_not_break_the_flow(client: TestClient, db, student) -
 
 def test_assessment_mode_requires_disclosure_consent(client: TestClient, db, student) -> None:
     college, account = student
-    student_user = db.query(__import__("app.models.user", fromlist=["User"]).User).filter(
-        __import__("app.models.user", fromlist=["User"]).User.email == account["user"]["email"]
-    ).one()
+    student_user = (
+        db.query(__import__("app.models.user", fromlist=["User"]).User)
+        .filter(
+            __import__("app.models.user", fromlist=["User"]).User.email == account["user"]["email"]
+        )
+        .one()
+    )
     staff = make_user(db, college, role="officer", email=f"of{uuid.uuid4().hex[:6]}@x.edu")
     from tests.conftest import login
 
@@ -369,9 +369,7 @@ def test_similarity_flags_copied_solution() -> None:
     from app.services.assessments import similarity
 
     same = similarity("def f(x): return x + 1", "def f(x): return x + 1")
-    different = similarity(
-        "for i in range(10): total += i", "while n > 0: n -= 1; count += 1"
-    )
+    different = similarity("for i in range(10): total += i", "while n > 0: n -= 1; count += 1")
     assert same == 1.0
     assert different < 0.6
 

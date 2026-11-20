@@ -18,6 +18,7 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 from starlette.routing import Route, WebSocketRoute
+from starlette.testclient import WebSocketDisconnect
 
 from app.core.config import settings
 from app.main import app
@@ -124,18 +125,24 @@ def test_every_route_is_enumerated() -> None:
 )
 def test_anonymous_callers_are_rejected(client: TestClient, db, path, methods, is_ws) -> None:
     if is_ws:
-        with pytest.raises(Exception):
-            with client.websocket_connect(f"{path}?token=bogus"):
-                pass
+        # The server accepts, then closes with 4401/1008; the test client raises on read.
+        with pytest.raises(WebSocketDisconnect):
+            with client.websocket_connect(f"{path}?token=bogus") as ws:
+                ws.receive_json()
         return
     url = _concrete(path)
     allowed = ALLOWED_ANONYMOUS_STATUS.get(path, set())
     for method in methods:
         if method in {"GET", "DELETE", "POST", "PATCH", "PUT"}:
             response = client.request(method, url, json={})
-            assert response.status_code in allowed | {400, 401, 403, 404, 405, 422}, (
-                f"{method} {url} allowed an anonymous caller ({response.status_code})"
-            )
+            assert response.status_code in allowed | {
+                400,
+                401,
+                403,
+                404,
+                405,
+                422,
+            }, f"{method} {url} allowed an anonymous caller ({response.status_code})"
             assert response.status_code not in {200, 201}
 
 
@@ -160,9 +167,12 @@ def test_students_cannot_reach_staff_routes(client: TestClient, db, path, method
     url = _concrete(path)
     for method in methods:
         response = client.request(method, url, json={}, headers=auth_headers(token))
-        assert response.status_code in {403, 404, 405, 422}, (
-            f"{method} {url} let a student through ({response.status_code})"
-        )
+        assert response.status_code in {
+            403,
+            404,
+            405,
+            422,
+        }, f"{method} {url} let a student through ({response.status_code})"
 
 
 def test_officer_cannot_reach_admin_only_routes(client: TestClient, db) -> None:
@@ -199,7 +209,7 @@ def test_websocket_requires_ownership(client: TestClient, db) -> None:
         json={"resume_id": resume["id"], "role": "swe"},
     )
     interview_id = created.json()["id"]
-    with pytest.raises(Exception):
+    with pytest.raises(WebSocketDisconnect):
         with client.websocket_connect(
             f"/api/v1/interviews/{interview_id}/ws?token={other['access_token']}"
         ) as ws:

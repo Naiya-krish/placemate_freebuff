@@ -44,6 +44,11 @@ class QuestionBank(Base):
     track_slugs: Mapped[list[str]] = mapped_column(JSONType, default=list, nullable=False)
     language: Mapped[str] = mapped_column(String(8), default="en", nullable=False)
     is_ai_generated: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # B1: technical dimension the question assesses (see services/interview_planner.py).
+    # "general" keeps legacy rows behaviourally identical to a missing taxonomy.
+    dimension: Mapped[str] = mapped_column(
+        String(40), default="general", nullable=False, index=True
+    )
 
     @property
     def is_reviewed(self) -> bool:

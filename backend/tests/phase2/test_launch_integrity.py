@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import uuid
 
+import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from app.core.config import settings
 from app.models.compliance import DisputeRequest
@@ -12,7 +14,14 @@ from app.models.interview import Interview
 from app.schemas.ai import RubricScoreAI
 from app.services import aggregation, integrity
 from app.services.scoring import quote_is_verbatim
-from tests.conftest import SAMPLE_RESUME, analyze, auth_headers, make_college, register, upload_resume
+from tests.conftest import (
+    SAMPLE_RESUME,
+    analyze,
+    auth_headers,
+    make_college,
+    register,
+    upload_resume,
+)
 
 ANSWER = (
     "I designed the FastAPI service, modelled the schema in PostgreSQL and added Redis "
@@ -29,9 +38,7 @@ def test_verbatim_quote_check() -> None:
     assert quote_is_verbatim("cut p95 latency from 420ms to 260ms", corpus)
     assert not quote_is_verbatim("I led a team of fifty engineers at Google", corpus)
     assert not quote_is_verbatim("short", corpus)
-    assert quote_is_verbatim(
-        "modelled the schema in PostgreSQL … added Redis caching", corpus
-    )
+    assert quote_is_verbatim("modelled the schema in PostgreSQL … added Redis caching", corpus)
 
 
 def test_schema_accepts_evidence_and_rejects_bad_scores() -> None:
@@ -50,9 +57,7 @@ def test_schema_accepts_evidence_and_rejects_bad_scores() -> None:
     model = RubricScoreAI.model_validate(payload)
     assert model.criteria[0].evidence
     payload["criteria"][0]["score"] = 12
-    import pytest
-
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         RubricScoreAI.model_validate(payload)
 
 
@@ -360,9 +365,7 @@ def test_llm_provider_chain_resolves() -> None:
         == "gemini"
     )
     assert (
-        select_provider(
-            Settings(llm_provider="gemini|vertex|mock", google_cloud_project="proj")
-        )
+        select_provider(Settings(llm_provider="gemini|vertex|mock", google_cloud_project="proj"))
         == "vertex"
     )
 

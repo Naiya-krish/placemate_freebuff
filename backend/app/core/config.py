@@ -174,6 +174,7 @@ class Settings(BaseSettings):
         "GD_ENABLED": False,
         "ASSESSMENT_MODE_ENABLED": False,
         "INTEGRITY_SIGNALS_ENABLED": False,
+        "INTERVIEW_PLAN_ENABLED": False,
     }
 
     # Explicit flags (env-friendly booleans, mirror feature_flags)
@@ -195,6 +196,7 @@ class Settings(BaseSettings):
     gd_enabled: bool = False
     assessment_mode_enabled: bool = False
     integrity_signals_enabled: bool = False
+    interview_plan_enabled: bool = False
 
     # Calibration / content gate
     calibration_passed: bool = False
@@ -221,6 +223,12 @@ class Settings(BaseSettings):
         ``feature_flags`` table is only a fallback for names with no attribute.
         """
         attr = name.lower()
+        if attr in type(self).model_fields and attr not in self.model_fields_set:
+            # A flag also lives in ``feature_flags``, which the model validator
+            # fills from the *upper-case* environment name. Honour that value so
+            # ``INTERVIEW_PLAN_ENABLED=true`` in a shell works like ``.env``.
+            if name.upper() in self.feature_flags:
+                return bool(self.feature_flags[name.upper()])
         if attr in type(self).model_fields:
             return bool(getattr(self, attr))
         if name.upper() in self.feature_flags:

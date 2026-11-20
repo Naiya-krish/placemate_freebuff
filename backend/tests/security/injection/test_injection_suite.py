@@ -29,7 +29,6 @@ from app.services.safety import (
 from tests.conftest import (
     SAMPLE_RESUME,
     analyze,
-    auth_headers,
     make_college,
     register,
     upload_resume,

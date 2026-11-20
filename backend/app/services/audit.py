@@ -85,7 +85,7 @@ def _scrub(meta: dict[str, Any]) -> dict[str, Any]:
     for key, value in meta.items():
         if key.lower() in _PRIVATE_KEYS:
             clean[key] = "[redacted]"
-        elif isinstance(value, (str, int, float, bool)) or value is None:
+        elif isinstance(value, str | int | float | bool) or value is None:
             clean[key] = value
         elif isinstance(value, list):
             clean[key] = len(value)

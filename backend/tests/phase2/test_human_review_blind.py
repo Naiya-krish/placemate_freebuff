@@ -4,10 +4,8 @@ from __future__ import annotations
 
 import uuid
 
-import pytest
 from fastapi.testclient import TestClient
 
-from app.core.security import hash_password
 from app.models.enums import Role
 from app.models.human import HumanScore, MentorProfile, ReviewRequest
 from app.models.interview import Interview, InterviewScore
@@ -65,7 +63,11 @@ def _student_with_interview(client: TestClient, db, college):
 
 def _approved_mentor(db, college):
     mentor_user = make_user(
-        db, college, role=Role.MENTOR.value, name="Mentor One", email=f"m{uuid.uuid4().hex[:6]}@x.edu"
+        db,
+        college,
+        role=Role.MENTOR.value,
+        name="Mentor One",
+        email=f"m{uuid.uuid4().hex[:6]}@x.edu",
     )
     db.add(
         MentorProfile(
@@ -88,9 +90,7 @@ def _login_as(client: TestClient, db, user: User, password: str = "Password123!"
 
     user.hashed_password = hp(password)
     db.commit()
-    response = client.post(
-        "/api/v1/auth/login", json={"email": user.email, "password": password}
-    )
+    response = client.post("/api/v1/auth/login", json={"email": user.email, "password": password})
     assert response.status_code == 200, response.text
     return response.json()["access_token"]
 
@@ -138,11 +138,7 @@ def test_mentor_payload_has_no_ai_score(client: TestClient, db) -> None:
     assert "ai" not in submitted.json()
 
     db.expire_all()
-    human = (
-        db.query(HumanScore)
-        .filter(HumanScore.review_request_id == uuid.UUID(request_id))
-        .one()
-    )
+    human = db.query(HumanScore).filter(HumanScore.review_request_id == uuid.UUID(request_id)).one()
     assert human.blind is True
     assert human.counts_toward_readiness is False
     interview = db.get(Interview, human.interview_id)
@@ -205,7 +201,8 @@ def test_conflict_blocks_assignment(client: TestClient, db) -> None:
 def test_unassigned_mentor_cannot_open_review(client: TestClient, db) -> None:
     college = make_college(db)
     account, interview_id = _student_with_interview(client, db, college)
-    assigned = _approved_mentor(db, college)
+    # The rotation assigns to "Mentor Two"; the outsider below must stay unassigned.
+    _approved_mentor(db, college)
     outsider = make_user(
         db, college, role=Role.MENTOR.value, email=f"o{uuid.uuid4().hex[:6]}@x.edu"
     )

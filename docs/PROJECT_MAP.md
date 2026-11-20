@@ -78,7 +78,8 @@ placemate/
 | --- | --- |
 | `services/defaults.py` | rubric v1/v2/GD, role codes, track weight application |
 | `services/scoring.py` | 3 samples, median, verbatim evidence, variance, second judge |
-| `services/interview_service.py` | interview state machine, question generation, follow-ups |
+| `services/interview_service.py` | interview state machine, question generation, follow-ups, plan/section resolution |
+| `services/interview_planner.py` | deterministic interview plan: focus → ordered sections (round, dimension, depth, slots, probe budget) |
 | `services/resume_service.py`, `resume_parser.py` | upload validation, extraction, analysis guard |
 | `services/llm/` | `client` (provider resolution, schema validation), `vertex`, `gemini`, `openai_compat`, `mock`, `resilience` |
 | `services/safety.py` | fencing, injection detection, evidence guard |
@@ -93,6 +94,7 @@ placemate/
 | `services/integrity.py` | signal recording, levels, flags, student copy |
 | `services/tracks.py` | track resolution, recommendation, serialisation |
 | `services/roadmap.py`, `roadmap_planner.py` | proficiency estimation + deterministic planner |
+| `services/probing.py` | *planned (slice B3)* — answer classification and probe selection; not implemented |
 | `services/mentors.py` | mentors, blind review, peer rounds, live sessions, safety |
 | `services/assessments.py` | aptitude/coding attempts, grading, similarity, sandbox |
 | `services/seeding.py`, `content.py` | seed content and content-gate report |
@@ -114,6 +116,10 @@ placemate/
 | `/settings`, `/settings/privacy` | settings, consent ledger, export, legal |
 | `/officer`, `/admin` | aggregate analytics, admin console |
 
+Not implemented yet (planned in `EVOLUTION_AUDIT.md` §4, no pages exist):
+`/dashboard/projects`, `/dashboard/coding`, `/dashboard/learn/[subject]`,
+`/dashboard/companies`, `/dashboard/simulation`, `/dashboard/hr`.
+
 ## Commands
 
 ```bash
@@ -129,6 +135,10 @@ make seed-phase2    # tracks, roadmap roles, tests, GD topics, mentor
 make calibration    # docs/calibration-report.md
 make fairness       # docs/fairness-report.md
 make production-check
+
+# Live end-to-end check against a running API (flags-off run skips Phase 2
+# routes with a note; start the API with the *_ENABLED flags to exercise them)
+python backend/smoke_check.py --base http://127.0.0.1:8011
 ```
 
 ## Tables (65)

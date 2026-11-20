@@ -1,7 +1,10 @@
 # PlaceMate — Planning
 
-> AI-driven placement preparation for colleges. **Phase 1 (MVP, text only)** is the
-> scope of this repository. Phase 2 is planned, not implemented.
+> AI-driven placement preparation for colleges. **Phase 1 (text MVP)** and **Phase 2**
+> (i18n, tracks, roadmap, human mock, peer, live sessions, voice, aptitude/coding,
+> assessment integrity, group discussion) are **implemented**, Phase 2 behind feature
+> flags that default to off. The product vision, the status of every module and the
+> next roadmap live in [docs/EVOLUTION_AUDIT.md](docs/EVOLUTION_AUDIT.md).
 
 ## 1. Product thesis
 
@@ -47,11 +50,34 @@ improve their readiness score by ≥ 10 points within 14 days.
 9. **Cost control** — token + USD logging per user/month, hard monthly budget
    (configurable), mock LLM provider for tests/demos.
 
-### Phase 2 — backlog (not built here)
+### Phase 2 — implemented (behind flags)
 
-Voice interviews (STT/TTS + retention of raw audio ≤ 24h, then delete), regional
-languages (Hindi, Tamil, Telugu) for interview prompts, branch tracks (ECE dual-track,
-AI/DS deep-dive, core-to-IT bridge resume), coding & aptitude tests, group discussion.
+Voice interviews (STT/TTS behind interfaces, audio never retained), regional languages
+(English, Hindi, Bengali for UI and interview prompts), branch tracks (with rubric weight
+variants and a guarded bridge resume), domain roadmap planner, human mock interviews with
+blind review, peer rounds, live sessions, aptitude and coding assessments with an isolated
+sandbox, assessment integrity metadata, and group discussion. Routes and pages exist and are
+tested; each is gated by a flag that defaults to off (see `SETUP.md` §8).
+
+### Phase 3 — product evolution (planned, not built)
+
+The full PlaceMate vision is in `AGENTS.md` §15. Module-by-module status (1–7), the
+gap analysis and the prioritised, dependency-aware slice plan are in
+**[docs/EVOLUTION_AUDIT.md](docs/EVOLUTION_AUDIT.md)** §2–§4. In one line:
+
+- **Phase A** — integrity and correctness: `CLAUDE.md` parity, commit the pending
+  security fixes, flag integrity, i18n/palette parity.
+- **Phase B** — the differentiator: interview plan and technical-dimension coverage,
+  structured project evidence, **adaptive probing on answer substance**, per-question
+  evaluation, HR depth.
+- **Phase C** — breadth: coding/DSA platform, core CS learning, aptitude topics,
+  company and JD preparation, complete placement simulation.
+- **Phase D** — analytics, administration and hardening: admin content-gate UI,
+  officer dimension drill-down, MFA enrolment UI, CI hardening, roadmap fed by
+  interview weaknesses.
+
+Recommendation (pending owner approval): start with **B1, the interview plan and
+technical-dimension coverage** — see `docs/EVOLUTION_AUDIT.md` §7 for why.
 
 ## 4. Milestones & slices
 

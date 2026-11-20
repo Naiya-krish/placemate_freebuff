@@ -26,6 +26,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { WS_URL, api } from "@/lib/api";
 import { useAuthStore } from "@/lib/auth-store";
 import { useFlag } from "@/lib/flags";
+import { DIMENSION_LABELS, type PlanDimension } from "@/lib/interview-plan";
 import { VoiceRecorder } from "@/components/phase2/voice-recorder";
 import { useRequireAuth } from "@/hooks/use-session";
 import type { InterviewDetail, Rubric } from "@/lib/types";
@@ -75,6 +76,9 @@ export default function InterviewRoomPage() {
   const [rubric, setRubric] = useState<Rubric | null>(null);
   const [role, setRole] = useState("swe");
   const [currentRound, setCurrentRound] = useState<string>("project");
+  // Current planned section (B1). Null when the plan flag is off or the event
+  // never arrives, in which case the header renders exactly as before.
+  const [section, setSection] = useState<{ dimension: string; goal: string } | null>(null);
   const [finished, setFinished] = useState(false);
   const [score, setScore] = useState<ScoreResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -114,8 +118,7 @@ export default function InterviewRoomPage() {
     const onPaste = (event: ClipboardEvent) => {
       signalRef.current.paste_count += 1;
       // Only the LENGTH of the pasted text is read, never its value.
-      signalRef.current.paste_chars +=
-        event.clipboardData?.getData("text")?.length ?? 0;
+      signalRef.current.paste_chars += event.clipboardData?.getData("text")?.length ?? 0;
     };
     document.addEventListener("visibilitychange", onVisibility);
     document.addEventListener("paste", onPaste);
@@ -194,6 +197,10 @@ export default function InterviewRoomPage() {
             },
           ];
         });
+      } else if (type === "section") {
+        const dimension = String(message.dimension ?? "");
+        setCurrentRound(String(message.round ?? currentRound));
+        setSection(dimension ? { dimension, goal: String(message.goal ?? "") } : null);
       } else if (type === "round_complete") {
         const next = message.next ? String(message.next) : null;
         setChat((current) => [
@@ -290,10 +297,10 @@ export default function InterviewRoomPage() {
       paste_chars: current.paste_chars,
       chars_typed: current.chars_typed,
       final_length: answer.trim().length,
-      time_to_first_key: current.first_key_at ? Math.round((current.first_key_at - answerStartedAt.current) / 1000) : 0,
-      is_mobile: /Mobi|Android/i.test(
-        typeof navigator === "undefined" ? "" : navigator.userAgent,
-      ),
+      time_to_first_key: current.first_key_at
+        ? Math.round((current.first_key_at - answerStartedAt.current) / 1000)
+        : 0,
+      is_mobile: /Mobi|Android/i.test(typeof navigator === "undefined" ? "" : navigator.userAgent),
     };
   }
 
@@ -362,6 +369,19 @@ export default function InterviewRoomPage() {
               </span>
             ))}
           </div>
+          {section ? (
+            // B1: the dimension being assessed right now. Tokens only, and it
+            // never appears when the plan flag is off (no section events).
+            <div
+              className="hidden items-center gap-1.5 rounded-full border border-primary/25 bg-primary/5 px-2.5 py-1 md:flex"
+              title={section.goal || undefined}
+            >
+              <span className="size-1.5 shrink-0 rounded-full bg-primary" />
+              <span className="max-w-[13rem] truncate text-[10px] font-semibold text-fg">
+                {DIMENSION_LABELS[section.dimension as PlanDimension] ?? section.dimension}
+              </span>
+            </div>
+          ) : null}
         </div>
         <div className="flex items-center gap-1.5">
           <span className="hidden items-center gap-1 rounded-lg border border-border bg-card px-2 py-1 text-[10px] font-semibold tabular-nums text-muted sm:flex">

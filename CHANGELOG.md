@@ -4,6 +4,56 @@ All notable changes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning once it leaves Phase 1.
 
+## [Unreleased] — slice B1 (interview plan) + documentation/translation repairs
+
+Behind `INTERVIEW_PLAN_ENABLED` (**off by default**). With the flag off, request
+bodies, prompts and question selection are unchanged.
+
+### Added — B1, declared interview plan and dimension coverage
+- `services/interview_planner.py`: a deterministic plan of ordered **sections**
+  (round, technical dimension, depth, question slots, probe budget). Dimension
+  coverage is code, not a model call, so it is testable and cannot silently drop.
+- Four focuses: `mixed`, `project`, `technical`, `system_design`. Every focus
+  covers at least four dimensions; project sections are dropped when the resume
+  has no projects.
+- `interviews.plan` (JSON) persists the plan; `GET /interviews/{id}` returns both
+  `plan` and a student-facing `plan_summary`; the WebSocket announces a `section`
+  event whenever the question changes section.
+- `questions.dimension` (indexed) lets a section require the dimension it
+  assesses; legacy rows keep `"general"` with a deterministic backfill from
+  `topic`.
+- Prompt `v3/interview_question.md`; reference points come from the question
+  bank's `reference_key_points` instead of the previous placeholder string.
+- Web: focus selector and a plan preview in the new-interview dialog, and a
+  current-dimension chip in the interview room header.
+
+### Fixed
+- **Migration could not run on a populated database.** `interviews.plan` and
+  `questions.dimension` were `NOT NULL` with no `server_default`. Both now carry
+  defaults (`'{}'`, `'general'`), verified on empty and populated schemas.
+- **Declared sections were dropped.** A planned round was still capped by the
+  legacy 3/3/2 budget, so a `technical` focus jumped from project to HR. A planned
+  round now runs to the length its own sections declare.
+- **Repeated questions in the mock interviewer.** A probe was gated on answer
+  length only and could repeat verbatim; probes are now charged against the
+  section's budget and de-duplicated against everything already asked.
+- **Probe accounting.** A probe never consumed a slot but the answered question's
+  slot was not advanced correctly, so a probed section could be asked twice.
+
+### Fixed — translations
+- `src/messages/bn.json` was **mojibake** (UTF-8 Bengali decoded as Latin-1), so
+  every Bengali screen showed unreadable text. Repaired in place; a test now
+  fails if mojibake reappears in any locale.
+
+### Removed
+- Duplicate untracked `src/messages/phase2.{en,hi,bn}.json` files (byte-identical
+  to the inline `phase2` subtree; imported nowhere). The Bengali copy was used to
+  repair `bn.json` before removal.
+
+### Docs
+- `CLAUDE.md` is byte-identical to `AGENTS.md` again (it had lost §15 Product
+  Vision); `tests/test_docs_integrity.py` enforces it.
+
 ## [1.1.0] — 2026-11-08
 
 Phase 1 integration (production launch L0-L7) and Phase 2 (2A-2H) are merged into
@@ -95,13 +145,23 @@ additive. Feature flags default to off.
   application timestamp and a monotonic sequence so a revoke always wins.
 - Windows test teardown left the SQLite file locked (WAL/shm files are removed too).
 - Background scoring never received the transcript; it now loads turns itself.
+- Officer analytics read the college-visibility consent from the second-granular
+  `created_at`, so a same-second grant was never seen; it now orders by the
+  application timestamp/sequence and honours the `analytics_sharing` fallback.
+- `mentor_view` fell open for an unassigned (queued) review because both the
+  request's `mentor_id` and nobody matched; access now requires a real assignment.
+- `smoke_check.py` now respects feature flags (skips flagged-off routes with a
+  note instead of reporting a false 404), logs in as the officer for officer
+  routes, and can be run with `make smoke [API_URL=...]`.
+- Lint/typecheck pass cleanly: ruff/mypy (route narrowing in `admin.py`,
+  `str | int` unions in `isinstance`), Prettier over 15 web files.
 
 ### Security
 - New test suites: 171 route/method authorisation checks, 15 adversarial resumes
   and 8 adversarial answers, tenant isolation, consent revocation, voice retention,
   sandbox containment, production configuration guard.
-
-## [0.1.0] — 2026-11-03
+- Mentor review access is owner-only (queued reviews are never readable by a
+  mentor who was not assigned).
 
 ## [0.1.0] — 2026-11-03
 

@@ -36,6 +36,7 @@ os.environ["CODING_TESTS_ENABLED"] = "true"
 os.environ["GD_ENABLED"] = "true"
 os.environ["ASSESSMENT_MODE_ENABLED"] = "true"
 os.environ["INTEGRITY_SIGNALS_ENABLED"] = "true"
+os.environ["INTERVIEW_PLAN_ENABLED"] = "true"
 os.environ["API_PUBLIC_URL"] = "http://localhost:8000"
 os.environ["FRONTEND_URL"] = "http://localhost:3000"
 

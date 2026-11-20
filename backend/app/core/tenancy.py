@@ -31,7 +31,7 @@ class TenantRepository:
     def get(self, model: type[Any], obj_id: uuid.UUID) -> Any | None:
         return self.query(model).filter(model.id == obj_id).one_or_none()
 
-    def get_or_404(self, model: type[Any], obj_id: uuid.UUID, detail: str = "Not found") -> Any:
+    def get_or_404(self, model: type[T], obj_id: uuid.UUID, detail: str = "Not found") -> T:
         obj = self.get(model, obj_id)
         if obj is None:
             # Deliberately 404 (not 403) so cross-tenant probes cannot confirm existence.

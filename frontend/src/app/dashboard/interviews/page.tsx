@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
 import {
   Clock,
   FileText,
+  Layers,
   LockKeyhole,
   MessagesSquare,
   Play,
@@ -25,7 +26,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api, ApiError } from "@/lib/api";
 import { useAuthStore } from "@/lib/auth-store";
 import { useFlag } from "@/lib/flags";
-import type { Interview, Resume, Rubric } from "@/lib/types";
+import { coveredDimensions, DIMENSION_LABELS, previewSections } from "@/lib/interview-plan";
+import type { Interview, InterviewFocus, Resume, Rubric } from "@/lib/types";
 import { cn, formatDuration, formatRelative, roleLabel, roundLabel, scoreTone } from "@/lib/utils";
 
 const ROLE_OPTIONS = [
@@ -35,15 +37,28 @@ const ROLE_OPTIONS = [
   { value: "core", label: "Core engineering" },
 ];
 
+/**
+ * Interview focuses (slice B1). Each value maps to a fixed section plan on the
+ * server, so the same choice always produces the same set of dimensions.
+ */
+const FOCUS_OPTIONS: Array<{ value: InterviewFocus; labelKey: string }> = [
+  { value: "mixed", labelKey: "focusMixed" },
+  { value: "project", labelKey: "focusProject" },
+  { value: "technical", labelKey: "focusTechnical" },
+  { value: "system_design", labelKey: "focusSystemDesign" },
+];
+
 export default function InterviewsPage() {
   const t = useTranslations("interviews");
   const router = useRouter();
   const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user);
   const voiceEnabled = useFlag("VOICE_ENABLED");
+  const planEnabled = useFlag("INTERVIEW_PLAN_ENABLED");
   const [open, setOpen] = useState(false);
   const [resumeId, setResumeId] = useState("");
   const [role, setRole] = useState("swe");
+  const [focus, setFocus] = useState<InterviewFocus>("mixed");
   const [language, setLanguage] = useState<string>(user?.interview_language ?? "en");
   const [mode, setMode] = useState<"text" | "voice">("text");
   const [error, setError] = useState<string | null>(null);
@@ -75,6 +90,9 @@ export default function InterviewsPage() {
         target_role: user?.target_role ?? null,
         language,
         mode,
+        // Sent only when the server can act on it; with the flag off the
+        // request body is byte-identical to before.
+        ...(planEnabled ? { focus } : {}),
       }),
     onSuccess: (interview) => {
       queryClient.invalidateQueries({ queryKey: ["interviews"] });
@@ -86,6 +104,11 @@ export default function InterviewsPage() {
 
   const rubric = rubricQuery.data;
   const interviews = interviewsQuery.data ?? [];
+
+  const resume = resumes.find((item) => item.id === resumeId) ?? null;
+  const hasProjects = Boolean(resume?.parsed_data?.projects?.length);
+  const preview = planEnabled ? previewSections(focus, hasProjects) : [];
+  const dimensions = coveredDimensions(preview);
 
   return (
     <>
@@ -131,6 +154,25 @@ export default function InterviewsPage() {
                       ))}
                     </Select>
                   </div>
+                  {planEnabled ? (
+                    <div>
+                      <Label htmlFor="focus">{t("focus")}</Label>
+                      <Select
+                        id="focus"
+                        value={focus}
+                        onChange={(event) => setFocus(event.target.value as InterviewFocus)}
+                      >
+                        {FOCUS_OPTIONS.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {t(option.labelKey)}
+                          </option>
+                        ))}
+                      </Select>
+                      <p className="mt-1.5 text-[10px] leading-relaxed text-muted">
+                        {t("focusHint")}
+                      </p>
+                    </div>
+                  ) : null}
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <Label htmlFor="language">Interview language</Label>
@@ -156,6 +198,44 @@ export default function InterviewsPage() {
                       </Select>
                     </div>
                   </div>
+                  {planEnabled && preview.length ? (
+                    <div className="rounded-xl border border-border bg-surface/40 p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="flex items-center gap-1.5 text-xs font-semibold">
+                          <Layers className="size-3.5 text-primary" /> {t("planPreview")}
+                        </p>
+                        <Badge variant="muted" className="px-1.5 py-0 text-[9px]">
+                          {preview.length}
+                        </Badge>
+                      </div>
+                      <p className="mt-1 text-[10px] text-muted">{t("planPreviewHint")}</p>
+                      <ol className="mt-2.5 space-y-1.5">
+                        {preview.map((section, index) => (
+                          <li
+                            key={`${section.round}-${section.dimension}-${index}`}
+                            className="flex items-center gap-2 text-[10.5px]"
+                          >
+                            <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[8px] font-bold text-primary">
+                              {index + 1}
+                            </span>
+                            <span className="text-muted">{roundLabel(section.round)}</span>
+                            <span className="truncate font-semibold">
+                              {DIMENSION_LABELS[section.dimension]}
+                            </span>
+                            <Badge
+                              variant={section.depth === "hard" ? "accent" : "muted"}
+                              className="ml-auto shrink-0 px-1.5 py-0 text-[8px]"
+                            >
+                              {section.depth}
+                            </Badge>
+                          </li>
+                        ))}
+                      </ol>
+                      <p className="mt-2 border-t border-border/70 pt-2 text-[10px] text-muted">
+                        {dimensions.length} dimensions · {preview.length} questions
+                      </p>
+                    </div>
+                  ) : null}
                   {error ? (
                     <p className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger">
                       {error}
@@ -382,8 +462,8 @@ export default function InterviewsPage() {
                 <LockKeyhole className="size-3.5 text-accent" /> Text interviews
               </p>
               <p className="mt-1">
-                Voice is switched off in this environment. No raw audio is collected, so there is
-                no audio retention risk while the platform is being validated.
+                Voice is switched off in this environment. No raw audio is collected, so there is no
+                audio retention risk while the platform is being validated.
               </p>
             </div>
           )}

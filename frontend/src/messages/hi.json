@@ -236,7 +236,17 @@
     "xpLeft": "{xp} XP",
     "error": "रूम में समस्या आई। प्रगति सुरक्षित है — जुड़कर जारी रखें।",
     "answered": "{count} उत्तर",
-    "finalScore": "अंतिम स्कोर"
+    "finalScore": "अंतिम स्कोर",
+    "focus": "What should this interview focus on?",
+    "focusMixed": "Mixed interview",
+    "focusProject": "Project deep-dive",
+    "focusTechnical": "Technical depth",
+    "focusSystemDesign": "System design",
+    "focusHint": "The plan is fixed before you start. It decides which engineering dimensions are examined, not the questions themselves.",
+    "planPreview": "Interview plan",
+    "planPreviewHint": "Sections this interview will cover, in order.",
+    "planOffNote": "Planned interviews are switched off in this environment.",
+    "sectionNow": "Now assessing"
   },
   "feedback": {
     "title": "इंटरव्यू फ़ीडबैक",

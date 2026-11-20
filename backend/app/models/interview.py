@@ -72,6 +72,11 @@ class Interview(Base):
     disputed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     second_judge_score: Mapped[float | None] = mapped_column(Float)
 
+    # --- B1: declared interview plan (sections, dimensions, probe budgets) ---
+    # Empty when ``INTERVIEW_PLAN_ENABLED`` is off; the legacy round plan then drives
+    # question selection exactly as before.
+    plan: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
+
 
 class InterviewTurn(Base):
     __tablename__ = "interview_turns"

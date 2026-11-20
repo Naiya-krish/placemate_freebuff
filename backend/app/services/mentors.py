@@ -363,7 +363,8 @@ def queue_estimate(db: Session, college_id: uuid.UUID) -> dict[str, Any]:
 # Mentor review (blind)
 # --------------------------------------------------------------------------- #
 def _assert_accessible(db: Session, request: ReviewRequest, mentor: User) -> None:
-    if request.mentor_id != mentor.id and mentor.role != Role.ADMIN.value:
+    # A queued request has no owner yet; never fall open because both sides are None.
+    if request.mentor_id is None or request.mentor_id != mentor.id:
         raise ForbiddenError("This review is not assigned to you")
     if request.status != ReviewRequestStatus.ASSIGNED.value:
         raise ApiError(409, "This review is closed", "review_closed")

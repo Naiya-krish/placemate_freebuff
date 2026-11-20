@@ -11,7 +11,7 @@ against the real code.
 | Human and AI scores are stored separately | Pass | `human_scores` table; the interview row score is unchanged (test asserts equality) |
 | Assignment respects conflicts and weekly caps | Pass | `mentors.conflicts`, `weekly_load`; conflict test asserts queueing instead of assignment |
 | Review access is time-limited | Pass | `ReviewRequest.expires_at`, `_assert_accessible` returns 410 |
-| Unassigned mentors are denied | Pass | test `test_unassigned_mentor_cannot_open_review` returns 403 |
+| Unassigned mentors are denied | Pass | `_assert_accessible` rejects a `None` owner (a queued review used to fall open); test `test_unassigned_mentor_cannot_open_review` returns 403 |
 | Consent is required before sharing a transcript | Pass | `request_review` raises `consent_required`; test covers it |
 | Every mentor view is audited | Pass | `audit.log(action="mentor.view_transcript")` with redacted meta |
 | Peer scores never enter readiness or analytics | Pass | `counts_toward_readiness=False`; readiness never reads human scores; test |

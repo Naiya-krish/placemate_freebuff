@@ -143,6 +143,17 @@ export interface Interview {
   disputed: boolean;
 }
 
+/** One section of a planned interview (B1). Empty when the plan flag is off. */
+export interface InterviewPlanSection {
+  round: "project" | "technical" | "hr";
+  dimension: string;
+  depth: "easy" | "medium" | "hard";
+  question_slots: number;
+  goal: string;
+}
+
+export type InterviewFocus = "mixed" | "project" | "technical" | "system_design";
+
 export interface InterviewTurn {
   id: string;
   idx: number;
@@ -155,6 +166,8 @@ export interface InterviewTurn {
 }
 
 export interface InterviewDetail extends Interview {
+  /** Declared plan (B1). Empty array unless INTERVIEW_PLAN_ENABLED was on. */
+  plan_summary: InterviewPlanSection[];
   rubric_scores: Array<{
     key: string;
     label: string;

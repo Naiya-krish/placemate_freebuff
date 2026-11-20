@@ -68,7 +68,7 @@ def _clean_props(props: dict[str, Any] | None) -> dict[str, Any]:
     for key, value in (props or {}).items():
         if key not in SAFE_PROP_KEYS:
             continue
-        if isinstance(value, (str, int, float, bool)) or value is None:
+        if isinstance(value, str | int | float | bool) or value is None:
             clean[key] = value[:120] if isinstance(value, str) else value
     return clean
 

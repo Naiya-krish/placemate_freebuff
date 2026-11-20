@@ -18,6 +18,8 @@ class InterviewCreate(BaseModel):
     mode: str = Field(default="text", max_length=10)
     track_slug: str | None = Field(default=None, max_length=60)
     phase: str = Field(default="practice", max_length=20)
+    # B1: interview focus. Unknown values fall back to "mixed" server-side.
+    focus: str | None = Field(default=None, max_length=20)
 
 
 class RubricCriterionOut(BaseModel):
@@ -77,6 +79,9 @@ class InterviewOut(ORMModel):
     scoring_status: str = "pending"
     integrity_level: str = "clean"
     disputed: bool = False
+    # Empty unless the interview was planned (INTERVIEW_PLAN_ENABLED).
+    plan: dict[str, Any] = Field(default_factory=dict)
+    plan_summary: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class InterviewDetail(InterviewOut):

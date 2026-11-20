@@ -23,7 +23,9 @@ interface VoiceRecorderProps {
 export function VoiceRecorder({ language, onTranscript, onFallback }: VoiceRecorderProps) {
   const t = useTranslations("phase2.voice");
   const enabled = useFlag("VOICE_ENABLED");
-  const [state, setState] = useState<"idle" | "recording" | "uploading" | "done" | "denied">("idle");
+  const [state, setState] = useState<"idle" | "recording" | "uploading" | "done" | "denied">(
+    "idle",
+  );
   const [seconds, setSeconds] = useState(0);
   const [transcript, setTranscript] = useState<VoiceTranscript | null>(null);
   const [text, setText] = useState("");
@@ -137,7 +139,9 @@ export function VoiceRecorder({ language, onTranscript, onFallback }: VoiceRecor
             {formatDuration(seconds)}
           </span>
         ) : null}
-        {state === "uploading" ? <span className="text-xs text-muted">{t("transcribing")}</span> : null}
+        {state === "uploading" ? (
+          <span className="text-xs text-muted">{t("transcribing")}</span>
+        ) : null}
         {state === "done" ? (
           <Button size="sm" variant="ghost" type="button" onClick={reset}>
             <Trash2 /> {t("rerecord")}

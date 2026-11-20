@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.errors import AIOutputError
-from app.prompts import get_prompt, render_prompt
+from app.prompts import get_compatible_prompt, render_prompt
 from app.services.cost import assert_budget, assert_daily_cap, record_usage
 from app.services.llm.base import LLMMessage, LLMProvider, LLMProviderError, LLMResult
 from app.services.llm.mock import MockProvider
@@ -92,10 +92,12 @@ class LLMClient:
         correction: str | None = None,
         task: str | None = None,
     ) -> LLMResult:
-        spec = get_prompt(prompt_id)
+        spec = get_compatible_prompt(prompt_id, variables)
         effective_tier = tier or spec.tier
         model = self._model(effective_tier)
-        rendered = render_prompt(prompt_id, **variables)
+        # Render the exact version just selected (a newer version may need
+        # variables this caller does not pass).
+        rendered = render_prompt(spec.id, **variables)
         messages = [
             LLMMessage(role="system", content=SYSTEM_GUARD),
             LLMMessage(role="user", content=rendered),

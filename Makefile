@@ -8,7 +8,7 @@ PIP := $(VENV)/bin/pip
 .PHONY: help install install-backend install-frontend dev dev-local stop logs build \
 	test test-backend test-frontend test-e2e test-security lint lint-backend lint-frontend \
 	typecheck migrate migration seed seed-questions seed-phase2 fmt docker-reset \
-	secret-scan audit calibration fairness production-check cleanup-demo
+	secret-scan audit calibration fairness production-check cleanup-demo smoke
 
 help:
 	@echo "PlaceMate — make targets"
@@ -27,6 +27,7 @@ help:
 	@echo "  make calibration    AI vs blind human report -> docs/calibration-report.md"
 	@echo "  make fairness       Fairness audit -> docs/fairness-report.md"
 	@echo "  make production-check  Fail if the config is unsafe for production"
+	@echo "  make smoke [API_URL=...]  Live endpoint check against a running API"
 	@echo "  make cleanup-demo   Delete seeded demo accounts (supports --dry-run)"
 	@echo "  make stop           Stop containers"
 
@@ -101,6 +102,8 @@ production-check:
 
 cleanup-demo:
 	cd backend && PYTHONPATH=. ../$(VENV)/bin/python ../scripts/cleanup_demo_data.py --dry-run
+smoke:
+	cd backend && PYTHONPATH=. ../$(VENV)/bin/python smoke_check.py --base $(or $(API_URL),http://127.0.0.1:8000)
 
 test: test-backend test-frontend
 

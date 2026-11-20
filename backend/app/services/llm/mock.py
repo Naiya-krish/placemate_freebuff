@@ -362,48 +362,189 @@ HR_QUESTIONS = [
     "Tell me about feedback that changed how you work.",
 ]
 
+# Deterministic per-dimension questions for the planned interview (slice B1).
+# Each one assesses exactly the dimension it is filed under.
+DIMENSION_QUESTIONS: dict[str, str] = {
+    "project_architecture": (
+        "In {project}, how was it structured end to end, and which architectural choice "
+        "would you change today?"
+    ),
+    "project_data": (
+        "In {project}, walk me through the data model and the main data flow between your "
+        "frontend, API and database."
+    ),
+    "project_reliability": (
+        "In {project}, how did you handle authentication, error cases and deployment breaks?"
+    ),
+    "project_limits": (
+        "In {project}, what did not scale or was not finished, and what would the next version do?"
+    ),
+    "conceptual": "Explain {dimension_goal} using a concrete example from your own code.",
+    "tradeoffs": (
+        "Pick a technology you used and justify it against the alternative you rejected."
+    ),
+    "database_design": (
+        "Design the schema for a feature you built: keys, indexes and the query you had to "
+        "optimise."
+    ),
+    "api_design": (
+        "How would you design an API endpoint for creating and retrying an order, and why?"
+    ),
+    "security": (
+        "Where could an attacker abuse an endpoint like yours, and what did you put in place?"
+    ),
+    "debugging": (
+        "Describe an incident in your project: the symptom, how you isolated the cause, and the fix."
+    ),
+    "performance": (
+        "A request moved from 200ms to 2s in production. How do you find the cause, in order?"
+    ),
+    "scalability": (
+        "Your service gets 10x traffic next month. What breaks first and what do you change?"
+    ),
+    "system_design": (
+        "Design a campus placement platform that is read-heavy and multi-tenant, and justify "
+        "your storage and caching choices."
+    ),
+    "practical_implementation": (
+        "Walk me through one function you wrote: its inputs, failure paths and the test that "
+        "covers them."
+    ),
+    "hr_behavioural": (
+        "Tell me about a time you had to persuade someone without authority. What did you do?"
+    ),
+}
+
+# Fallbacks used when the mock has already asked a dimension's main question
+# (the mock has one question per dimension and a mock interview must never
+# repeat a question).
+DIMENSION_FALLBACKS: dict[str, list[str]] = {
+    "project_architecture": ["Which part of {project} would you rebuild first, and why?"],
+    "hr_behavioural": [
+        "Describe a time you received hard feedback and what you changed.",
+        "Tell me about a deadline you nearly missed and how you recovered.",
+    ],
+}
+
+
+def _mock_round_pool(round_name: str, projects: list[str], candidates: list[Any]) -> list[str]:
+    """Unseen-question pool for a round (the mock's own topic fallbacks)."""
+    pool = [str(c) for c in candidates if str(c).strip()]
+    if round_name == "project":
+        pool += [
+            q.format(project=projects[0] if projects else "your project") for q in PROJECT_QUESTIONS
+        ]
+        pool += PROJECT_FALLBACK
+    elif round_name == "technical":
+        pool += TECHNICAL_QUESTIONS
+    else:
+        pool += HR_QUESTIONS
+    return pool
+
 
 def _mock_question(variables: dict[str, Any]) -> dict[str, Any]:
     round_name = str(variables.get("round", "project"))
     asked = {str(q).lower() for q in variables.get("asked", [])}
+    asked_in_round = [str(q) for q in variables.get("asked_in_round", []) or []]
     projects = variables.get("project_names", []) or []
     candidates = variables.get("candidates", []) or []
-    pool: list[str] = []
-    if round_name == "project":
-        if projects:
-            pool = [q.format(project=projects[0]) for q in PROJECT_QUESTIONS]
-        pool += PROJECT_FALLBACK
-        pool += [c for c in candidates if str(c).strip()]
-    elif round_name == "technical":
-        pool = [str(c) for c in candidates if str(c).strip()] + TECHNICAL_QUESTIONS
-    else:
-        pool = [str(c) for c in candidates if str(c).strip()] + HR_QUESTIONS
-    question = next(
-        (q for q in pool if q.lower() not in asked), pool[0] if pool else "Tell me about yourself."
-    )
+    dimension = str(variables.get("dimension", "") or "")
+    if dimension not in DIMENSION_QUESTIONS:
+        # Legacy path (no plan): unchanged question selection.
+        pool = _mock_round_pool(round_name, projects, candidates)
+        question = next(
+            (q for q in pool if q.lower() not in asked),
+            pool[0] if pool else "Tell me about yourself.",
+        )
+        return {
+            "question": question,
+            "intent": "assess ownership and depth",
+            "difficulty": "medium",
+            "source_question": "",
+        }
+
+    template = DIMENSION_QUESTIONS[dimension]
+    dimension_goal = str(variables.get("dimension_goal", "")).rstrip(".")
+
+    def render(source: str) -> str:
+        return source.format(
+            project=projects[0] if projects else "your project",
+            dimension_goal=dimension_goal or "a core concept",
+        )
+
+    # Capped to the plan's slot count: one question per dimension unless the plan
+    # gives that dimension a fallback (the HR section asks two behavioural ones).
+    # A mock question must never repeat, so every candidate is filtered against
+    # everything asked so far (this round and earlier rounds).
+    history = {q.strip().lower() for q in asked_in_round}
+    history |= {str(q).strip().lower() for q in variables.get("asked_all", []) or []}
+
+    def unseen(candidates_: list[str]) -> str | None:
+        return next((q for q in candidates_ if q.strip().lower() not in history), None)
+
+    pool = [render(template)]
+    pool += [render(fallback) for fallback in DIMENSION_FALLBACKS.get(dimension, [])]
+    chosen: str | None = unseen(pool)
+    if chosen is None:
+        chosen = unseen(_mock_round_pool(round_name, projects, candidates))
+    if chosen is None:
+        # Every deterministic candidate was used: vary the dimension question so
+        # the interview never repeats itself verbatim.
+        suffix = len(history) + 1
+        chosen = f"{render(template).rstrip(' ?')} (take {suffix}, from a different angle?)"
     return {
-        "question": question,
-        "intent": "assess ownership and depth"
-        if round_name != "hr"
-        else "assess collaboration and self-awareness",
-        "difficulty": "medium",
+        "question": chosen,
+        "intent": f"assess {dimension}",
+        "difficulty": str(variables.get("depth", "medium")),
+        "source_question": "",
     }
 
 
 def _mock_followup(variables: dict[str, Any]) -> dict[str, Any]:
     answer = str(variables.get("last_answer", "")).strip()
+    # De-duplicate against every question asked so far, not only this round: a
+    # probe template reused across sections would otherwise repeat verbatim.
+    # Prompts truncate long questions, so compare on a stable prefix.
+    asked_sources = list(variables.get("asked_in_round", []) or []) + list(
+        variables.get("asked_all", []) or []
+    )
+    asked_prefixes = {str(q).strip().lower()[:60] for q in asked_sources if str(q).strip()}
+
+    def seen(candidate: str) -> bool:
+        return candidate.strip().lower()[:60] in asked_prefixes
+
     topic = "that"
     for keyword in ("cache", "database", "api", "model", "test", "deploy", "queue", "index"):
         if keyword in answer.lower():
             topic = keyword
             break
     if not answer:
-        question = "No answer came through — give me one concrete example from your resume."
+        options = ["No answer came through — give me one concrete example from your resume."]
     elif topic != "that":
-        question = f"You mentioned {topic}. What trade-off did you personally make there, and what would you change now?"
+        options = [
+            f"You mentioned {topic}. What trade-off did you personally make there, and what would you change now?",
+            f"On {topic}: what broke in production, and how did you detect it?",
+            f"If {topic} were 10x bigger tomorrow, what would you change first?",
+        ]
+        if all(seen(q) for q in options):
+            # The template family was used: probe a different facet instead.
+            options = [
+                f"What did you personally own in the part that used {topic}?",
+                f"How would you explain {topic} to someone reviewing your code?",
+            ]
     else:
         snippet = " ".join(answer.split()[:9])
-        question = f"You said “{snippet}…”. What was your specific contribution, and how did you measure the result?"
+        options = [
+            f"You said “{snippet}…”. What was your specific contribution, and how did you measure the result?",
+            "What evidence do you have that it worked: a metric, a test, or an incident log?",
+            "What would you do differently if you rebuilt that part now?",
+            "Who else was affected by that decision, and how did you agree on it?",
+        ]
+    # A mock interview must never repeat a question; pick the first unseen variant.
+    # If every variant was already used, extend rather than repeat verbatim.
+    question = next((q for q in options if not seen(q)), None)
+    if question is None:
+        question = f"One more angle: {options[-1].rstrip(' ?')} — concretely, this time?"
     return {
         "question": question[:400],
         "intent": "probe ownership and evidence",

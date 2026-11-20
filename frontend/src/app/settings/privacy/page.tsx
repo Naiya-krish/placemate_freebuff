@@ -105,7 +105,10 @@ export default function PrivacyPage() {
       <PageHeading eyebrow="Privacy" title={t("title")} subtitle={t("subtitle")} />
 
       {message ? (
-        <p role="status" className="mb-3 rounded-xl border border-border bg-surface px-3 py-2 text-xs">
+        <p
+          role="status"
+          className="mb-3 rounded-xl border border-border bg-surface px-3 py-2 text-xs"
+        >
           {message}
         </p>
       ) : null}
@@ -212,16 +215,16 @@ export default function PrivacyPage() {
               <CardTitle>{t("history")}</CardTitle>
             </CardHeader>
             <CardContent className="max-h-56 space-y-1 overflow-auto">
-              {(historyQuery.data ?? []).length === 0 ? (
-                <EmptyState title={t("history")} />
-              ) : null}
+              {(historyQuery.data ?? []).length === 0 ? <EmptyState title={t("history")} /> : null}
               {(historyQuery.data ?? []).map((row, index) => (
                 <p key={index} className="flex justify-between text-[11px]">
                   <span>
                     {String(row.purpose)} · {row.granted ? "granted" : "revoked"}
                   </span>
                   <span className="text-muted">
-                    {row.granted_at ? formatDate(String(row.granted_at)) : formatDate(String(row.revoked_at))}
+                    {row.granted_at
+                      ? formatDate(String(row.granted_at))
+                      : formatDate(String(row.revoked_at))}
                   </span>
                 </p>
               ))}

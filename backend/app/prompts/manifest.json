@@ -43,6 +43,13 @@
       "temperature": 0.5,
       "max_tokens": 400
     },
+    "interview_question:v3": {
+      "version": "v3",
+      "file": "v3/interview_question.md",
+      "tier": "cheap",
+      "temperature": 0.5,
+      "max_tokens": 400
+    },
     "interview_followup:v1": {
       "version": "v1",
       "file": "v1/interview_followup.md",

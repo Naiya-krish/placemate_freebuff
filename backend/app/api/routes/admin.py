@@ -274,23 +274,23 @@ def review_content(payload: dict, repo: Repo, db: DbSession, user: AdminUser) ->
         raise ApiError(422, "subject_id must be a UUID", "invalid_subject") from exc
     decision = payload.get("decision", "approve")
     if kind == "question":
-        row = db.get(QuestionBank, subject_id)
-        if row is None:
+        question = db.get(QuestionBank, subject_id)
+        if question is None:
             raise NotFoundError("Question not found")
-        row.status = (
+        question.status = (
             QuestionStatus.REVIEWED.value if decision == "approve" else QuestionStatus.RETIRED.value
         )
-        row.reviewed_by = user.id
-        row.reviewed_at = datetime.now(UTC)
+        question.reviewed_by = user.id
+        question.reviewed_at = datetime.now(UTC)
     elif kind == "resource":
-        row = repo.get_or_404(LearningResource, subject_id, "Resource not found")
-        row.reviewer_id = user.id
-        row.is_active = decision == "approve"
-        row.last_reviewed = datetime.now(UTC).date()
+        resource = repo.get_or_404(LearningResource, subject_id, "Resource not found")
+        resource.reviewer_id = user.id
+        resource.is_active = decision == "approve"
+        resource.last_reviewed = datetime.now(UTC).date()
     elif kind == "role_profile":
-        row = repo.get_or_404(RoleProfile, subject_id, "Role not found")
-        row.reviewed_by = user.id
-        row.reviewed_at = datetime.now(UTC)
+        role = repo.get_or_404(RoleProfile, subject_id, "Role not found")
+        role.reviewed_by = user.id
+        role.reviewed_at = datetime.now(UTC)
     else:
         raise ApiError(422, "Unknown content kind", "invalid_kind")
     db.commit()

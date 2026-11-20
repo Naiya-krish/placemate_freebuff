@@ -378,9 +378,7 @@ function ReportExtras({ feedback, interviewId }: { feedback: Feedback; interview
               : "border-warning/30 bg-warning/10 text-warning",
           )}
         >
-          <p className="font-semibold">
-            Integrity: {integrityQuery.data.level.replace("_", " ")}
-          </p>
+          <p className="font-semibold">Integrity: {integrityQuery.data.level.replace("_", " ")}</p>
           <p className="mt-1 text-muted">{integrityQuery.data.message}</p>
           {integrityQuery.data.level !== "clean" && !integrityQuery.data.contested ? (
             <ContestButton interviewId={interviewId} />

@@ -21,7 +21,9 @@ export default function PeerPage() {
   const { user, ready } = useRequireAuth(["student"]);
   const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
-  const [feedback, setFeedback] = useState<Record<string, { scores: Record<string, number>; comment: string }>>({});
+  const [feedback, setFeedback] = useState<
+    Record<string, { scores: Record<string, number>; comment: string }>
+  >({});
 
   const roundsQuery = useQuery<PeerRound[]>({
     queryKey: ["peer-rounds"],
@@ -115,7 +117,10 @@ export default function PeerPage() {
               />
             ) : null}
             {(roundsQuery.data ?? []).length === 0 && !roundsQuery.isLoading ? (
-              <EmptyState title="No peer rounds yet" body="Invite a classmate or join the matching pool." />
+              <EmptyState
+                title="No peer rounds yet"
+                body="Invite a classmate or join the matching pool."
+              />
             ) : null}
             {(roundsQuery.data ?? []).map((round) => {
               const partner = round.host_id === user.id ? round.partner_id : round.host_id;
@@ -141,7 +146,10 @@ export default function PeerPage() {
                   <CardContent className="space-y-3">
                     <ol className="space-y-1 text-xs">
                       {round.cards.map((card, index) => (
-                        <li key={index} className="rounded-xl border border-border/70 bg-surface/40 p-2">
+                        <li
+                          key={index}
+                          className="rounded-xl border border-border/70 bg-surface/40 p-2"
+                        >
                           {index + 1}. {card.question}
                           {card.intent ? (
                             <span className="ml-1 text-[10px] text-muted">({card.intent})</span>

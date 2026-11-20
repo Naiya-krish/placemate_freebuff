@@ -270,20 +270,24 @@ def _consent_lookup(db: Session, user_ids: list) -> dict:
     rows = (
         db.query(ConsentRecord)
         .filter(ConsentRecord.user_id.in_(user_ids))
-        .order_by(ConsentRecord.created_at.asc(), ConsentRecord.id.asc())
+        .order_by(ConsentRecord.recorded_at.asc(), ConsentRecord.sequence.asc())
         .all()
     )
     # Latest record per (user, purpose) wins. "college_visibility" controls
     # individual data; pre-ledger accounts used "analytics_sharing" for the same
-    # switch, so it is used only when no visibility record exists.
+    # switch, so it is used only when no visibility record exists. Ordering uses
+    # the application timestamps: ``created_at`` is second-granular and a grant
+    # and its later revoke would otherwise be indistinguishable.
     per_purpose: dict[tuple, bool] = {}
     for row in rows:
-        per_purpose[(row.user_id, row.purpose)] = bool(row.granted)
+        per_purpose[(row.user_id, row.purpose)] = bool(row.granted) and row.revoked_at is None
     students = {s.id: s for s in db.query(User).filter(User.id.in_(user_ids)).all()}
     out: dict = {}
     for user_id in user_ids:
         if (user_id, "college_visibility") in per_purpose:
             out[user_id] = per_purpose[(user_id, "college_visibility")]
+        elif (user_id, "analytics_sharing") in per_purpose:
+            out[user_id] = per_purpose[(user_id, "analytics_sharing")]
         else:
             # No visibility decision yet: the account boolean carries the choice.
             student = students.get(user_id)
