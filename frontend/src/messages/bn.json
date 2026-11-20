@@ -47,7 +47,8 @@
     "discussion": "গ্রুপ ডিসকাশন",
     "privacy": "গোপনীয়তা",
     "mentor": "মেন্টর কনসোল",
-    "integrity": "সততা"
+    "integrity": "সততা",
+    "toggleTheme": "Toggle theme"
   },
   "landing": {
     "badge": "AI placement prep, grounded in your real resume",

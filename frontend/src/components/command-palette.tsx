@@ -2,19 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  BarChart3,
-  FileText,
-  LayoutDashboard,
-  MessagesSquare,
-  Search,
-  Settings,
-  ShieldCheck,
-  SunMoon,
-} from "lucide-react";
+import { Search, SunMoon } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useTheme } from "@/components/theme-provider";
+import { useNavItems } from "@/hooks/use-nav-items";
 import type { Role } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -31,56 +23,30 @@ export function CommandPalette({ role }: { role: Role }) {
   const tc = useTranslations("common");
   const router = useRouter();
   const { toggle } = useTheme();
+  const navItems = useNavItems(role);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
 
   const items = useMemo<Item[]>(() => {
-    const base: Item[] = [
+    // Every destination comes from the same list the sidebar uses (slice A4), so
+    // ⌘K can no longer miss a page that the sidebar shows.
+    const destinations: Item[] = navItems.map((item) => ({
+      label: item.label,
+      href: item.href,
+      icon: item.icon,
+      keywords: item.keywords,
+    }));
+    return [
+      ...destinations,
       {
-        label: t("overview"),
-        href: "/dashboard",
-        icon: LayoutDashboard,
-        keywords: "home readiness",
+        label: t("toggleTheme"),
+        icon: SunMoon,
+        action: toggle,
+        keywords: "dark light appearance",
       },
-      {
-        label: t("resume"),
-        href: "/dashboard/resume",
-        icon: FileText,
-        keywords: "upload score analysis",
-      },
-      {
-        label: t("interviews"),
-        href: "/dashboard/interviews",
-        icon: MessagesSquare,
-        keywords: "mock practice feedback",
-      },
-      { label: t("settings"), href: "/settings", icon: Settings, keywords: "privacy delete" },
     ];
-    if (role === "officer" || role === "admin") {
-      base.unshift({
-        label: t("analytics"),
-        href: "/officer",
-        icon: BarChart3,
-        keywords: "heatmap cohort funnel report",
-      });
-    }
-    if (role === "admin") {
-      base.unshift({
-        label: t("admin"),
-        href: "/admin",
-        icon: ShieldCheck,
-        keywords: "colleges questions rubrics",
-      });
-    }
-    base.push({
-      label: `Toggle theme`,
-      icon: SunMoon,
-      action: toggle,
-      keywords: "dark light appearance",
-    });
-    return base;
-  }, [role, t, toggle]);
+  }, [navItems, t, toggle]);
 
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase();

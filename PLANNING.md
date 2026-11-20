@@ -59,25 +59,35 @@ blind review, peer rounds, live sessions, aptitude and coding assessments with a
 sandbox, assessment integrity metadata, and group discussion. Routes and pages exist and are
 tested; each is gated by a flag that defaults to off (see `SETUP.md` §8).
 
-### Phase 3 — product evolution (planned, not built)
+### Phase 3 — product evolution (in progress)
 
 The full PlaceMate vision is in `AGENTS.md` §15. Module-by-module status (1–7), the
 gap analysis and the prioritised, dependency-aware slice plan are in
-**[docs/EVOLUTION_AUDIT.md](docs/EVOLUTION_AUDIT.md)** §2–§4. In one line:
+**[docs/AUDIT_REPORT.md](AUDIT_REPORT.md)**, **[docs/ROADMAP.md](ROADMAP.md)**,
+**[docs/RISKS.md](RISKS.md)** and **[docs/FIRST_SLICE.md](FIRST_SLICE.md)**.
+(`EVOLUTION_AUDIT.md` remains the long-form working note.)
 
-- **Phase A** — integrity and correctness: `CLAUDE.md` parity, commit the pending
-  security fixes, flag integrity, i18n/palette parity.
-- **Phase B** — the differentiator: interview plan and technical-dimension coverage,
-  structured project evidence, **adaptive probing on answer substance**, per-question
-  evaluation, HR depth.
-- **Phase C** — breadth: coding/DSA platform, core CS learning, aptitude topics,
-  company and JD preparation, complete placement simulation.
-- **Phase D** — analytics, administration and hardening: admin content-gate UI,
-  officer dimension drill-down, MFA enrolment UI, CI hardening, roadmap fed by
-  interview weaknesses.
+**Phase A is complete.** A1 (commit + tag `pre-audit-baseline`), A2 (`docs/design.md`,
+`docs/adr/`), A3 (single flag source, `STUDY_ENABLED` now gates the L6 pilot endpoints),
+A4 (one nav list for sidebar / mobile / ⌘K) and A5 (scoring on the ARQ queue) are all
+merged behind passing tests. No student-facing flag default changed.
 
-Recommendation (pending owner approval): start with **B1, the interview plan and
-technical-dimension coverage** — see `docs/EVOLUTION_AUDIT.md` §7 for why.
+**B1 (interview plan and technical-dimension coverage) is built** behind
+`INTERVIEW_PLAN_ENABLED`, **off by default**: four focuses, ordered sections with a
+dimension, depth and probe budget, a persisted `interviews.plan`, web focus selector and
+plan preview, and a current-dimension chip in the room.
+
+Remaining phases:
+
+- **Phase B** — structured project evidence, **adaptive probing on answer substance**,
+  per-question evaluation, HR depth.
+- **Phase C** — coding/DSA platform, core CS learning, aptitude topics, company and JD
+  preparation, complete placement simulation.
+- **Phase D** — admin content-gate UI, officer dimension drill-down, MFA enrolment UI,
+  CI hardening, roadmap fed by interview weaknesses.
+
+**Next slice: B2 — structured project evidence.** See `docs/FIRST_SLICE.md` for why, and
+for its acceptance criteria and tests.
 
 ## 4. Milestones & slices
 

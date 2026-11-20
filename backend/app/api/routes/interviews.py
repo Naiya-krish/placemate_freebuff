@@ -415,8 +415,18 @@ def _score_payload(result: dict[str, Any], interview: Interview) -> dict[str, An
     }
 
 
-def _enqueue_scoring(db: DbSession, interview: Interview) -> None:
-    """Prefer ARQ; fall back to a thread so a demo without Redis still works."""
+def _enqueue_scoring(db: DbSession, interview: Interview) -> bool:
+    """Queue scoring on ARQ. Returns True when the job was accepted.
+
+    The queue is the default (``SCORING_ASYNC_ENABLED``): a slow model call must
+    never run inside the WebSocket request. When the setting is explicitly off, or
+    Redis is genuinely unreachable, the caller falls back to the synchronous path —
+    and that fallback is logged, so it is a visible choice rather than a silent
+    one.
+    """
+    if not settings.scoring_async_enabled:
+        logger.info("scoring_async_disabled interview=%s", interview.id)
+        return False
     payload = {"interview_id": str(interview.id)}
     try:
         import asyncio
@@ -431,13 +441,15 @@ def _enqueue_scoring(db: DbSession, interview: Interview) -> None:
 
         loop = asyncio.new_event_loop()
         try:
-            loop.run_until_complete(asyncio.wait_for(_push(), timeout=2.0))
+            loop.run_until_complete(
+                asyncio.wait_for(_push(), timeout=settings.scoring_async_timeout_seconds)
+            )
         finally:
             loop.close()
-        return
+        return True
     except Exception:  # noqa: BLE001 - Redis may be absent in local/offline runs
-        logger.info("scoring_queue_unavailable interview=%s", interview.id)
-    _score_inline(str(interview.id))
+        logger.warning("scoring_queue_unavailable interview=%s", interview.id)
+        return False
 
 
 def _score_inline(interview_id: str) -> None:
@@ -684,6 +696,34 @@ async def interview_ws(websocket: WebSocket, interview_id: uuid.UUID) -> None:
                     await websocket.send_json({"type": "finished"})
 
             elif kind == "finish":
+                await websocket.send_json({"type": "typing", "on": True})
+                # Mark the interview finished before any model call, so a slow or
+                # failing scorer can never leave the session stuck in ACTIVE.
+                if interview.status == InterviewStatus.ACTIVE.value:
+                    interview.status = InterviewStatus.COMPLETED.value
+                    interview.completed_at = datetime.now(UTC)
+                    interview.scoring_status = "queued"
+                    gamification.touch_streak(user)
+                    gamification.award_xp(user, 60)
+                    db.commit()
+
+                # Preferred path: hand scoring to the queue and close the socket
+                # straight away. The client polls the feedback endpoint, which
+                # already reports the "pending" state.
+                if await run_in_threadpool(_enqueue_scoring, db, interview):
+                    await websocket.send_json({"type": "typing", "on": False})
+                    await websocket.send_json(
+                        {
+                            "type": "scoring_queued",
+                            "interview_id": str(interview.id),
+                            "scoring_status": "queued",
+                            "message": "Your answers are saved. Scoring starts now.",
+                        }
+                    )
+                    await websocket.close(code=1000)
+                    return
+
+                # Explicit local fallback: no queue in this environment.
                 await websocket.send_json({"type": "typing", "on": True})
                 rubric_row = rubric_for_interview(db, user, interview)
                 try:

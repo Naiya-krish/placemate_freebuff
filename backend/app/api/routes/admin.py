@@ -234,7 +234,19 @@ def activate_rubric(
 # --------------------------------------------------------------------------- #
 # Content gate, calibration and console settings (launch L6)
 # --------------------------------------------------------------------------- #
-@router.get("/content-gate")
+# These are pilot/study tools, not student features. Gate the whole block behind
+def require_study() -> None:
+    """Hide the L6 pilot tooling when ``STUDY_ENABLED`` is off.
+
+    404 rather than 403, matching ``require_flag``: an operator should not be able
+    to enumerate tooling that this deployment has not enabled.
+    """
+    from app.core.flags import require_flag
+
+    require_flag("STUDY_ENABLED")
+
+
+@router.get("/content-gate", dependencies=[Depends(require_study)])
 def content_gate(user: AdminUser, repo: Repo, db: DbSession) -> dict:
     """Every placeholder question, resource or role profile still unreviewed."""
     from app.services.seeding import placeholder_question_report
@@ -259,7 +271,7 @@ def content_gate(user: AdminUser, repo: Repo, db: DbSession) -> dict:
     }
 
 
-@router.post("/content-gate/review")
+@router.post("/content-gate/review", dependencies=[Depends(require_study)])
 def review_content(payload: dict, repo: Repo, db: DbSession, user: AdminUser) -> dict:
     from datetime import UTC, datetime
 
@@ -297,7 +309,7 @@ def review_content(payload: dict, repo: Repo, db: DbSession, user: AdminUser) ->
     return {"status": "reviewed", "decision": decision}
 
 
-@router.get("/calibration-sets")
+@router.get("/calibration-sets", dependencies=[Depends(require_study)])
 def calibration_sets(user: AdminUser, repo: Repo, db: DbSession) -> list[dict]:
     from app.models.human import MentorCalibrationSet
 
@@ -315,7 +327,7 @@ def calibration_sets(user: AdminUser, repo: Repo, db: DbSession) -> list[dict]:
     ]
 
 
-@router.post("/calibration-sets", status_code=201)
+@router.post("/calibration-sets", status_code=201, dependencies=[Depends(require_study)])
 def create_calibration_set(payload: dict, user: AdminUser, repo: Repo, db: DbSession) -> dict:
     from app.models.human import MentorCalibrationSet
 
@@ -331,7 +343,7 @@ def create_calibration_set(payload: dict, user: AdminUser, repo: Repo, db: DbSes
     return {"id": str(row.id)}
 
 
-@router.get("/settings")
+@router.get("/settings", dependencies=[Depends(require_study)])
 def read_settings(user: AdminUser, repo: Repo, db: DbSession) -> list[dict]:
     from app.models.compliance import SystemSetting
 
@@ -362,7 +374,7 @@ def write_setting(key: str, payload: dict, repo: Repo, db: DbSession, user: Admi
     return {"key": row.key, "value": row.value}
 
 
-@router.get("/review-queues")
+@router.get("/review-queues", dependencies=[Depends(require_study)])
 def review_queues(user: AdminUser, repo: Repo, db: DbSession) -> dict:
     """Human review queues: disagreements, disputes, integrity and conduct."""
     from sqlalchemy import func
@@ -393,7 +405,7 @@ def review_queues(user: AdminUser, repo: Repo, db: DbSession) -> dict:
     }
 
 
-@router.post("/calibration/status")
+@router.post("/calibration/status", dependencies=[Depends(require_study)])
 def calibration_status(payload: dict, user: AdminUser, db: DbSession) -> dict:
     """Only an admin sets CALIBRATION_PASSED after reading the report."""
     from app.models.compliance import SystemSetting
@@ -417,7 +429,7 @@ def calibration_status(payload: dict, user: AdminUser, db: DbSession) -> dict:
     }
 
 
-@router.get("/demo-data")
+@router.get("/demo-data", dependencies=[Depends(require_study)])
 def demo_data_check(db: DbSession, user: AdminUser) -> dict:
     """Is this database still carrying seeded demo accounts?"""
     from sqlalchemy import func

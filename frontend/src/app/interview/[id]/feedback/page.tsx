@@ -52,6 +52,13 @@ export default function FeedbackPage() {
     queryKey: ["feedback", id],
     queryFn: () => api.get<Feedback>(`/interviews/${id}/feedback`),
     retry: false,
+    // Slice A5: scoring may run on the queue, so the first response can be
+    // "queued"/"pending" with no score. Poll until the score lands, then stop.
+    refetchInterval: (query) => {
+      const data = query.state.data as Feedback | undefined;
+      const pending = !data || data.scoring_status !== "scored";
+      return pending ? 3000 : false;
+    },
   });
 
   const data = feedbackQuery.data;

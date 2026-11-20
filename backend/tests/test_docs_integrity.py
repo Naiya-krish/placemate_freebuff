@@ -32,3 +32,26 @@ def test_agents_md_keeps_the_product_vision_section() -> None:
     # The section that went missing in the drift. If this heading is renamed,
     # update the test rather than deleting it.
     assert "## 15." in _read("AGENTS.md")
+
+
+def test_every_docs_path_referenced_by_agents_md_exists() -> None:
+    """AGENTS.md pointed at docs/design.md and docs/adr/ for months; neither existed.
+
+    A referenced document that does not exist is a silent instruction failure: an
+    agent is told to read it and cannot.
+    """
+    import re
+
+    text = _read("AGENTS.md")
+    # Inline-code paths like `docs/design.md` or `docs/adr/`.
+    referenced = set(re.findall(r"`((?:docs/)[\w./-]+)`", text))
+    missing = sorted(
+        path for path in referenced if not path.startswith("docs/*") and not (ROOT / path).exists()
+    )
+    assert missing == [], f"AGENTS.md references missing paths: {missing}"
+
+
+def test_planning_md_does_not_claim_phase_3_is_unbuilt() -> None:
+    # It said "planned, not built" long after B1 shipped.
+    planning = _read("PLANNING.md")
+    assert "planned, not built" not in planning

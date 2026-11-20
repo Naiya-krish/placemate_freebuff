@@ -47,7 +47,8 @@
     "discussion": "Group discussion",
     "privacy": "Privacy",
     "mentor": "Mentor console",
-    "integrity": "Integrity"
+    "integrity": "Integrity",
+    "toggleTheme": "Toggle theme"
   },
   "landing": {
     "badge": "AI placement prep, grounded in your real resume",

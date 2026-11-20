@@ -223,6 +223,15 @@ export default function InterviewRoomPage() {
         setHint(String(message.text ?? ""));
         setXp(Number(message.xp ?? 0));
         setHintsUsed(Number(message.hints_used ?? hintsUsed + 1));
+      } else if (type === "scoring_queued") {
+        // Slice A5: scoring runs on the queue, so the socket closes before a
+        // score exists. Stop sending and hand the student to the feedback page,
+        // which polls until the scored state arrives.
+        scoredRef.current = true;
+        setTyping(false);
+        setIsSending(false);
+        setFinished(true);
+        setStatus("closed");
       } else if (type === "scored") {
         scoredRef.current = true;
         setTyping(false);

@@ -27,6 +27,39 @@ INSECURE_SECRET_MARKERS = (
     "example",
 )
 
+# The single list of feature flags. Each entry maps a flag name to its field on
+# Settings (the lower-case name) and its documented default. ``feature_flags`` is
+# derived from this, so adding a flag here is the only step needed and the table
+# can never disagree with ``flag()``.
+FLAG_DEFAULTS: dict[str, bool] = {
+    # Phase 1 launch track
+    "INTEGRITY_ENABLED": False,
+    "ANALYTICS_ENABLED": False,
+    "STUDY_ENABLED": False,
+    "OCR_FALLBACK_ENABLED": True,
+    "SIGNUP_ENABLED": True,
+    # Phase 2
+    "I18N_ENABLED": False,
+    "TRACKS_ENABLED": False,
+    "ROADMAP_ENABLED": False,
+    "HUMAN_MOCK_ENABLED": False,
+    "MENTOR_REVIEW_ENABLED": False,
+    "PEER_ROUNDS_ENABLED": False,
+    "LIVE_SESSIONS_ENABLED": False,
+    "VOICE_ENABLED": False,
+    "APTITUDE_ENABLED": False,
+    "CODING_TESTS_ENABLED": False,
+    "GD_ENABLED": False,
+    "ASSESSMENT_MODE_ENABLED": False,
+    "INTEGRITY_SIGNALS_ENABLED": False,
+    "INTERVIEW_PLAN_ENABLED": False,
+    # Content/execution switches that were previously invisible in /config.
+    "CONTENT_GATE_ENABLED": True,
+    "JUDGE0_ENABLED": False,
+}
+
+FLAG_NAMES: tuple[str, ...] = tuple(FLAG_DEFAULTS)
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -137,6 +170,12 @@ class Settings(BaseSettings):
     rate_limit_storage_uri: str = "memory://"
     interview_max_tokens: int = 12_000
     interview_question_seconds: int = 300
+    # Score a finished interview on the ARQ queue instead of inside the WebSocket
+    # request. On by default: a slow LLM must not hold the socket open. Set to
+    # false only for an environment with no Redis at all (local demo), where the
+    # synchronous path is then used deliberately.
+    scoring_async_enabled: bool = True
+    scoring_async_timeout_seconds: float = 2.0
 
     # Aggregation safety (production launch L3)
     min_group_size: int = 10
@@ -153,31 +192,13 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     # --- feature flags: all off by default until the slice passes -------------
-    feature_flags: dict[str, bool] = {
-        # Phase 1 launch track
-        "INTEGRITY_ENABLED": False,
-        "ANALYTICS_ENABLED": False,
-        "STUDY_ENABLED": False,
-        "OCR_FALLBACK_ENABLED": False,
-        "SIGNUP_ENABLED": True,
-        # Phase 2
-        "I18N_ENABLED": False,
-        "TRACKS_ENABLED": False,
-        "ROADMAP_ENABLED": False,
-        "HUMAN_MOCK_ENABLED": False,
-        "MENTOR_REVIEW_ENABLED": False,
-        "PEER_ROUNDS_ENABLED": False,
-        "LIVE_SESSIONS_ENABLED": False,
-        "VOICE_ENABLED": False,
-        "APTITUDE_ENABLED": False,
-        "CODING_TESTS_ENABLED": False,
-        "GD_ENABLED": False,
-        "ASSESSMENT_MODE_ENABLED": False,
-        "INTEGRITY_SIGNALS_ENABLED": False,
-        "INTERVIEW_PLAN_ENABLED": False,
-    }
+    # The explicit booleans below are the ONLY source of truth. The ``feature_flags``
+    # name table is derived from them in ``_defaults`` so the two can never disagree
+    # (a flag that /config reports as on while ``flag()`` says off is a false kill
+    # switch). ``FLAG_DEFAULTS`` keeps the documented default for each name.
+    feature_flags: dict[str, bool] = Field(default_factory=dict)
 
-    # Explicit flags (env-friendly booleans, mirror feature_flags)
+    # Explicit flags (env-friendly booleans) — single source of truth.
     integrity_enabled: bool = False
     analytics_enabled: bool = False
     study_enabled: bool = False
@@ -219,18 +240,14 @@ class Settings(BaseSettings):
         """Resolve a feature flag from the explicit boolean attribute.
 
         Each flag exists as a real ``bool`` field so an operator can flip it at
-        runtime (kill switch) and the value is read on every request. The
-        ``feature_flags`` table is only a fallback for names with no attribute.
+        runtime (kill switch) and the value is read on every request. Since
+        ``_defaults`` derives ``feature_flags`` from these same fields, the two
+        cannot disagree, so the attribute is authoritative.
         """
         attr = name.lower()
-        if attr in type(self).model_fields and attr not in self.model_fields_set:
-            # A flag also lives in ``feature_flags``, which the model validator
-            # fills from the *upper-case* environment name. Honour that value so
-            # ``INTERVIEW_PLAN_ENABLED=true`` in a shell works like ``.env``.
-            if name.upper() in self.feature_flags:
-                return bool(self.feature_flags[name.upper()])
         if attr in type(self).model_fields:
             return bool(getattr(self, attr))
+        return bool(self.feature_flags.get(name.upper(), False))
         if name.upper() in self.feature_flags:
             return bool(self.feature_flags[name.upper()])
         return False
@@ -295,12 +312,24 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _defaults(self) -> Settings:
-        # Mirror explicit booleans into the generic flag table so ``flag()`` and
-        # ``/config`` agree.
-        for field_name in list(self.feature_flags):
-            attr = field_name.lower()
+        # Derive the flag name table from the declared booleans so ``flag()`` and
+        # ``/config`` can never disagree. Reading ``FEATURE_FLAGS``/an upper-case
+        # env name is still supported for backwards compatibility: an explicitly
+        # set boolean wins, otherwise the env-provided dict value is adopted into
+        # the boolean so there is one value afterwards.
+        incoming = dict(self.feature_flags or {})
+        derived: dict[str, bool] = {}
+        for name in FLAG_NAMES:
+            attr = name.lower()
             if attr in self.model_fields_set:
-                self.feature_flags[field_name] = bool(getattr(self, attr))
+                derived[name] = bool(getattr(self, attr))
+            elif name in incoming:
+                derived[name] = bool(incoming[name])
+                # Adopt the env value into the single source of truth.
+                object.__setattr__(self, attr, derived[name])
+            else:
+                derived[name] = bool(FLAG_DEFAULTS.get(name, False))
+        self.feature_flags = derived
         return self
 
 
