@@ -23,7 +23,8 @@ export type FlagName =
   | "GD_ENABLED"
   | "ASSESSMENT_MODE_ENABLED"
   | "INTEGRITY_SIGNALS_ENABLED"
-  | "INTERVIEW_PLAN_ENABLED";
+  | "INTERVIEW_PLAN_ENABLED"
+  | "PROJECT_INTERVIEW_ENABLED";
 
 export interface RuntimeConfig {
   app_name: string;

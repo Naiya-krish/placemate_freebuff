@@ -34,7 +34,13 @@ FLAG_GROUPS: dict[str, list[str]] = {
         "GD_ENABLED",
         "ASSESSMENT_MODE_ENABLED",
         "INTEGRITY_SIGNALS_ENABLED",
+    ],
+    # Phase B — the differentiator. Always in ``/config`` (the web reads flags from
+    # there), so a missing entry would quietly hide a shipped slice.
+    "phase_b": [
         "INTERVIEW_PLAN_ENABLED",
+        "PROJECT_INTERVIEW_ENABLED",
+        "INTERVIEW_PROBING_ENABLED",
     ],
 }
 
@@ -53,7 +59,12 @@ def require_flag(flag: str) -> None:
 
 
 def all_flags() -> dict[str, bool]:
-    return {name: settings.flag(name) for names in FLAG_GROUPS.values() for name in names}
+    names = {name for group in FLAG_GROUPS.values() for name in group}
+    # Never let a shipped flag disappear from /config because a group forgot it.
+    from app.core.config import FLAG_NAMES
+
+    names.update(FLAG_NAMES)
+    return {name: settings.flag(name) for name in sorted(names)}
 
 
 def public_flags() -> dict[str, bool]:

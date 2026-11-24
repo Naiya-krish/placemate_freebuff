@@ -6,6 +6,7 @@ import {
   CalendarClock,
   ClipboardCheck,
   FileText,
+  FolderKanban,
   GraduationCap,
   LayoutDashboard,
   Map,
@@ -69,6 +70,16 @@ export function useNavItems(role: Role): NavItem[] {
         mobile: true,
         keywords: "mock practice feedback round",
       },
+      ...(on("PROJECT_INTERVIEW_ENABLED")
+        ? [
+            {
+              label: t("projects"),
+              href: "/dashboard/projects",
+              icon: FolderKanban,
+              keywords: "project evidence architecture explain",
+            },
+          ]
+        : []),
       ...(on("ROADMAP_ENABLED")
         ? [
             {

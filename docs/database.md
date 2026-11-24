@@ -23,6 +23,7 @@ All tenant-owned rows carry `college_id` (indexed). IDs are UUIDs; timestamps ar
 | `interview_turns` | Transcript | `interview_id`, `idx`, `round`, `speaker`, `content`, `is_followup`, `hint_used` |
 | `interview_scores` | Scoring audit | `interview_id`, `criteria` (medians JSON), `samples` (JSON), `overall`, `spread`, `variance_flag`, `rubric_version`, `prompt_version`, `model` |
 | `usage_events` | Cost ledger | `user_id`, `college_id`, `feature`, `provider`, `model`, `input_tokens`, `output_tokens`, `cost_usd`, `created_at` |
+| `project_profiles` | **B2** structured project evidence | `college_id`, `user_id`, `resume_id` (all FK, cascade), `name`, `ordinal`, `claims` (JSON per artefact: `text`/`source`/`confidence`), `source` (`resume`\|`student`), `confirmed`, `confirmed_at` |
 
 Foreign keys cascade on user deletion; resume deletion cascades analyses; interview
 deletion cascades turns/scores. `resumes.user_id` and `interviews.user_id` are indexed for
@@ -39,6 +40,21 @@ dashboard queries.
   Changing models requires a new column, re-embedding and a backfill migration.
 
 ## Migrations
+
+Revision chain (single head):
+
+```
+0001_initial → 0002_phase2 … → 616424cdc5cd
+  → b1c4e7a90d21  B1  interviews.plan, questions.dimension
+  → c2d5f8b13e46  B3  interviews.followup_depth|followup_plan,
+                       interview_turns.assessment|dimension   (schema only — unused until B3)
+  → e4a9c1f7d2b8  B2  project_profiles                     (current head)
+```
+
+Every revision is additive and every NOT NULL column carries a `server_default`, so a populated
+database upgrades without a backfill. **A revision id names its slice and is never reused** — see
+[ADR-018](adr/018-b2-migration-reconciliation.md), which records why B2 ships as `e4a9c1f7d2b8`
+rather than under B3's id.
 
 ```bash
 cd backend
@@ -60,6 +76,8 @@ and update this file.
   analytics.
 - `usage_events (user_id, created_at)` and `(college_id, created_at)` for monthly rollups.
 - `refresh_tokens (token_hash)` unique; expiry cleanup is a scheduled ARQ job.
+- `project_profiles` indexes `college_id`, `user_id`, `resume_id` and `(resume_id, ordinal)`: every
+  read filters the tenant **and** the owner, and the list endpoint reads one resume in order.
 
 ## Data lifecycle
 

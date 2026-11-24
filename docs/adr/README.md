@@ -15,5 +15,6 @@ here. This folder starts at 011.
 | [015](015-scoring-on-the-queue.md) | Scoring runs on the ARQ queue, with an explicit local fallback | Accepted |
 | [016](016-single-flag-source.md) | Feature flags have one source of truth | Accepted |
 | [017](017-shared-nav-list.md) | Sidebar, mobile bar and command palette read one nav list | Accepted |
+| [018](018-b2-migration-reconciliation.md) | A revision id names its slice: B3 keeps `c2d5f8b13e46`, B2 ships as `e4a9c1f7d2b8` | Accepted |
 
 **To add an ADR:** copy the shape of the most recent one, number it next, and add a row above.

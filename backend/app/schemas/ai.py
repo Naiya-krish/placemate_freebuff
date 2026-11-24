@@ -105,6 +105,86 @@ class InterviewQuestionAI(StrictModel):
         return value
 
 
+# --- B3: answer assessment (adaptive probing) ---------------------------------
+# The classifier's contract. Every field is constrained, every free-text field is
+# length-capped, and the enums are closed sets: a model can only say one of the
+# classifications we support, and anything else fails validation and is retried.
+
+ANSWER_CLASSES: tuple[str, ...] = (
+    "claim_present",
+    "quantified_claim",
+    "contradicted_claim",
+    "off_topic",
+    "shallow",
+    "unsupported_technology",
+)
+
+# Signals a probe may be built on. ``none`` means the answer needs no probe.
+PROBE_TRIGGERS: tuple[str, ...] = (
+    "metric_credibility",
+    "technical_depth",
+    "unverified_technology",
+    "internal_consistency",
+    "off_topic",
+    "shallow",
+    "none",
+)
+
+CLAIM_STATUSES: tuple[str, ...] = ("supported", "unsupported", "contradicted", "unknown")
+
+
+class AnswerAssessmentAI(StrictModel):
+    """How one candidate answer was understood. Never a score."""
+
+    classifications: list[str] = Field(default_factory=list, max_length=6)
+    claim: str = Field(default="", max_length=400)
+    claim_status: str = Field(default="unknown", max_length=16)
+    technology: str = Field(default="", max_length=80)
+    trigger: str = Field(default="none", max_length=32)
+    evidence_ref: str = Field(default="", max_length=200)
+    reason: str = Field(default="", max_length=300)
+    hypothetical: bool = False
+
+    @field_validator("classifications")
+    @classmethod
+    def known_classes_only(cls, values: list[str]) -> list[str]:
+        # Unsupported labels are dropped rather than trusted; an answer with no
+        # supported label is treated as shallow by the decision layer.
+        cleaned: list[str] = []
+        for value in values:
+            key = str(value).strip().lower().replace("-", "_").replace(" ", "_")
+            if key in ANSWER_CLASSES and key not in cleaned:
+                cleaned.append(key)
+        return cleaned
+
+    @field_validator("claim_status")
+    @classmethod
+    def known_status(cls, value: str) -> str:
+        key = str(value).strip().lower()
+        return key if key in CLAIM_STATUSES else "unknown"
+
+    @field_validator("trigger")
+    @classmethod
+    def known_trigger(cls, value: str) -> str:
+        key = str(value).strip().lower().replace("-", "_").replace(" ", "_")
+        if key in PROBE_TRIGGERS:
+            return key
+        # Map the classifier's looser vocabulary onto the closed set.
+        aliases = {
+            "metric": "metric_credibility",
+            "quantified": "metric_credibility",
+            "quantified_claim": "metric_credibility",
+            "claim_present": "technical_depth",
+            "technology": "unverified_technology",
+            "unsupported_technology": "unverified_technology",
+            "contradiction": "internal_consistency",
+            "contradicted_claim": "internal_consistency",
+            "offtopic": "off_topic",
+            "vague": "shallow",
+        }
+        return aliases.get(key, "none")
+
+
 class CriterionScoreAI(StrictModel):
     key: str = Field(min_length=2, max_length=40)
     score: int = Field(ge=0, le=10)
@@ -160,6 +240,29 @@ class GDTurnAI(StrictModel):
 class GDModeratorAI(StrictModel):
     message: str = Field(min_length=2, max_length=500)
     invite: str = Field(default="student", max_length=40)
+
+
+class ProbeQuestionAI(StrictModel):
+    """The follow-up a probe produces (B3). ``hypothetical`` must be disclosed."""
+
+    question: str = Field(min_length=8, max_length=600)
+    intent: str = Field(default="probe depth", max_length=200)
+    difficulty: str = Field(default="medium", max_length=20)
+    hypothetical: bool = False
+
+    @field_validator("difficulty")
+    @classmethod
+    def valid_difficulty(cls, value: str) -> str:
+        return value if value in {"easy", "medium", "hard"} else "medium"
+
+    @field_validator("question")
+    @classmethod
+    def single_question(cls, value: str) -> str:
+        value = value.strip()
+        if value.count("?") > 2:
+            first = value.split("?")[0]
+            return (first + "?").strip()
+        return value
 
 
 class QuestionCardsAI(StrictModel):

@@ -71,6 +71,7 @@ placemate/
 | `routes/assessments.py` | assessments, attempts, answers, submit, coding run, explain |
 | `routes/integrity.py` | my signals, contest, accommodations, review queue, decisions, report |
 | `routes/gd.py` | group discussion topics, start, turn, end |
+| `routes/projects.py` | **B2** structured project evidence: list, sync, get, confirm/withdraw, delete (all gated by `PROJECT_INTERVIEW_ENABLED`) |
 
 ## Services
 
@@ -80,6 +81,7 @@ placemate/
 | `services/scoring.py` | 3 samples, median, verbatim evidence, variance, second judge |
 | `services/interview_service.py` | interview state machine, question generation, follow-ups, plan/section resolution |
 | `services/interview_planner.py` | deterministic interview plan: focus → ordered sections (round, dimension, depth, slots, probe budget) |
+| `services/project_evidence.py` | **B2** — deterministic project-claim extraction (13 artefacts), weak matches marked `inferred`, completeness/unverified summaries, newline-proof interviewer block |
 | `services/resume_service.py`, `resume_parser.py` | upload validation, extraction, analysis guard |
 | `services/llm/` | `client` (provider resolution, schema validation), `vertex`, `gemini`, `openai_compat`, `mock`, `resilience` |
 | `services/safety.py` | fencing, injection detection, evidence guard |
@@ -108,6 +110,7 @@ placemate/
 | `/dashboard` | student dashboard |
 | `/dashboard/resume` | upload, score, diffs |
 | `/dashboard/interviews` | list + start (language, mode) |
+| `/dashboard/projects` | **B2** project evidence: confirm/edit claims per project, coverage, practise |
 | `/interview/[id]`, `/interview/[id]/feedback` | room (text or voice, integrity metadata) and report |
 | `/dashboard/roadmap`, `/dashboard/tracks` | roadmap and tracks + bridge builder |
 | `/dashboard/reviews`, `/mentor` | human review request/reveal, mentor console |
@@ -117,8 +120,9 @@ placemate/
 | `/officer`, `/admin` | aggregate analytics, admin console |
 
 Not implemented yet (planned in `EVOLUTION_AUDIT.md` §4, no pages exist):
-`/dashboard/projects`, `/dashboard/coding`, `/dashboard/learn/[subject]`,
+`/dashboard/coding`, `/dashboard/learn/[subject]`,
 `/dashboard/companies`, `/dashboard/simulation`, `/dashboard/hr`.
+(`/dashboard/projects` shipped in B2.)
 
 ## Commands
 
@@ -141,7 +145,7 @@ make production-check
 python backend/smoke_check.py --base http://127.0.0.1:8011
 ```
 
-## Tables (65)
+## Tables (66)
 
 `colleges`, `users` (roles: student, officer, admin, mentor, faculty),
 `refresh_tokens`, `consents`, `consent_records`, `legal_documents`, `audit_logs`,
@@ -160,7 +164,7 @@ python backend/smoke_check.py --base http://127.0.0.1:8011
 `conduct_reports`, `blocked_pairs`, `assessments`, `assessment_batches`,
 `aptitude_questions`, `coding_problems`, `test_cases`, `assessment_attempts`,
 `code_submissions`, `integrity_signals`, `integrity_flags`, `similarity_checks`,
-`gd_topics`, `gd_sessions`.
+`gd_topics`, `gd_sessions`, `project_profiles` (B2).
 
 ## Environment variables actually used
 

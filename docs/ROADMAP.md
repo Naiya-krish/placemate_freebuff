@@ -1,7 +1,7 @@
 # PlaceMate — Prioritised, Dependency-Aware Development Roadmap
 
-> **Date:** 2026-11-18 · **Companion to:** [`AUDIT_REPORT.md`](AUDIT_REPORT.md) ·
-> [`RISKS.md`](RISKS.md) · [`FIRST_SLICE.md`](FIRST_SLICE.md)
+> **Date:** 2026-11-18 · last updated **2026-11-23 (B2 shipped)** · **Companion to:** [`AUDIT_REPORT.md`](AUDIT_REPORT.md) ·
+> [`RISKS.md`](RISKS.md) · [`FIRST_SLICE.md`](FIRST_SLICE.md) · [`phases/PHASE_B_INTERVIEW.md`](phases/PHASE_B_INTERVIEW.md)
 > **Authority:** `AGENTS.md` one-slice-at-a-time workflow.
 
 ---
@@ -78,8 +78,8 @@ Ships first because nothing else is reliable while the working tree is one `git 
 
 ## Phase B — The differentiator: a real technical and project interviewer
 
-`AGENTS.md` §15 names this the signature feature. **B1 is built** (behind
-`INTERVIEW_PLAN_ENABLED`); B2–B5 complete it.
+`AGENTS.md` §15 names this the signature feature. **B1 and B2 are built** (behind
+`INTERVIEW_PLAN_ENABLED` and `PROJECT_INTERVIEW_ENABLED`, both default off); B3–B5 complete it.
 
 ### B1. Interview plan and dimension coverage — **M** ✅ *built behind flag*
 * **Priority:** P1 · **Status:** 2 (works; needs substance probing from B3)
@@ -91,29 +91,24 @@ Ships first because nothing else is reliable while the working tree is one `git 
   behaviour unchanged
 * **Known limit:** structure only. **The interviewer is still not substance-aware.**
 
-### B2. Structured project evidence — **M**
-* **Priority:** **P1 — next feature slice** · **Status:** 3 · **Deps:** B1
-* **Value:** *"students can explain every important project on their resume"* (`AGENTS.md` §15).
-  Today only the first project **name** reaches the prompt as a flat string.
-* **Frontend:** `/dashboard/projects` — per-project card (problem, architecture, stack, DB, APIs,
-  security, error handling, deployment, testing, performance, limitations, trade-offs, future work)
-  built from resume claims with a **student confirmation step**; "explain this in an interview"
-  shortcut; per-project readiness meter. Reuse `Card`, `Progress`, `EmptyState`, `Skeleton`.
-* **Backend:** `services/project_evidence.py` — deterministic claim extraction from
-  `resume.parsed_data`; `POST /projects/{id}/confirm`; `generate_question` receives a **fenced
-  per-project block** and an `unverified_claims` list
-* **DB:** new table `project_profiles` (resume_id, user_id, college_id, name, stack, architecture,
-  claims JSON, source `resume|student`, confirmed_at) — **additive migration only**
-* **AI:** prompt v3 project variant; claims passed as **candidate-stated**, never as fact
-* **Security:** consent + tenant filters; project text is untrusted data, fenced like resume text
-* **Fairness:** **ownership is never asserted**; the rubric criterion is `project_understanding`
-* **Acceptance:** an interview covers **every** project with ≥1 claimed artefact; ≥1 claim is
-  probed; **no question references a project not on the resume**
-* **Tests:** extraction fixture tests; "project not on resume is never asked"; migration applies on
-  empty + populated DB; authz auto-covered
+### B2. Structured project evidence — **M** ✅ *built behind flag (`PROJECT_INTERVIEW_ENABLED`)*
+* **Priority:** P1 · **Status:** 1 behind flag (was 3)
+* **Delivered:** `project_profiles` table (migration `e4a9c1f7d2b8`), deterministic extraction
+  (`services/project_evidence.py`) over the 13 artefacts, five tenant-scoped routes, student
+  confirm/edit/withdraw, per-section project targeting, prompt `v3/project_probe.md`, `/dashboard/projects`
+* **Acceptance met:** confirmed profiles only; the section's dimension picks the project and orders
+  the artefacts; **no question references a project not on the resume**; ownership never asserted;
+  flag off → legacy flat block unchanged; migration verified on empty, populated and the real dev DB
+* **Known limits:** the interviewer is grounded but **not yet adaptive** (B3); extraction is
+  keyword-deterministic, so weak matches are marked `inferred` for the student to correct
+* **Migration note:** [ADR-018](adr/018-b2-migration-reconciliation.md) — B2 ships as
+  `e4a9c1f7d2b8`; B3's `c2d5f8b13e46` was restored to its own schema
 
 ### B3. Adaptive probing on answer substance — **M**
-* **Priority:** P1 · **Status:** 2 (length gate only) · **Deps:** B1, B2
+* **Priority:** P1 · **Status:** 2 (length gate only) · **Deps:** B1 ✅, B2 ✅
+* **Schema already present:** `c2d5f8b13e46` created `interviews.followup_depth|followup_plan` and
+  `interview_turns.assessment|dimension`. Nothing reads or writes them yet — **B3 must test them**;
+  its test suite must prove they are used, not merely existing.
 * **Value:** the single most visible intelligence upgrade — the interviewer *investigates*
 * **Frontend:** small "why this follow-up" intent chip in the room. No redesign.
 * **Backend:** replace the length gate with `services/probing.py`:
@@ -190,7 +185,7 @@ Ships first because nothing else is reliable while the working tree is one `git 
 * **Tests:** pre-submission leak test
 
 ### C4. Company and JD-driven preparation — **M**
-* **Priority:** P5 · **Status:** 6 · **Deps:** B1, B2
+* **Priority:** P5 · **Status:** 6 · **Deps:** B1 ✅, B2 ✅
 * **Frontend:** `/dashboard/companies` — company profiles, JD paste, skill/competency map
 * **Backend:** `companies`, `job_descriptions`, `company_question_sets`; JD parser → skill map →
   **feeds interview creation** (closing the "JD only scores resumes" gap)
@@ -267,18 +262,18 @@ A1 (commit)  ──┬─► A2 (docs/ADR) ──► A3 (flags) ──► A4 (na
                ├─► D4 (CI hardening)
                └─► D1 (admin UI)
 
-B1 (plan, DONE) ──► B2 (project evidence) ──► B3 (adaptive probing) ──► B4 (per-question eval)
-                                                   │                        │
-                                                   ├─► B5 (HR depth)         ├─► D2 (officer depth)
-                                                   │                         └─► D3 (roadmap)
-                                                   └─► C4 (company/JD)
+B1 (plan, DONE) ──► B2 (project evidence, DONE) ──► B3 (adaptive probing) ──► B4 (per-question eval)
+                                                       │                        │
+                                                       ├─► B5 (HR depth)         ├─► D2 (officer depth)
+                                                       │                         └─► D3 (roadmap)
+                                                       └─► C4 (company/JD)
 
 C1 (coding) ──► C2 (core CS)
 C3 (aptitude) ─┐
 C4 (company)  ─┴─► C5 (placement simulation)
 ```
 
-**Critical path to the differentiator:** `B1 ✅ → B2 → B3 → B4`.
+**Critical path to the differentiator:** `B1 ✅ → B2 ✅ → B3 → B4`.
 
 ---
 
@@ -287,8 +282,8 @@ C4 (company)  ─┴─► C5 (placement simulation)
 | Order | Slice | Why here |
 | --- | --- | --- |
 | 1 | **A1** | One `git clean` away from losing two security fixes |
-| 2 | **B2** | Highest-value feature work; the project-interview half of the differentiator |
-| 3 | **B3** | Makes "adaptive" true rather than over-claimed |
+| 2 | **B2** ✅ | Highest-value feature work; the project-interview half of the differentiator |
+| 3 | **B3** — **next** | Makes "adaptive" true rather than over-claimed |
 | 4 | **B4** | Turns scores into actionable feedback |
 | 5 | A2, A3, A4, A5, D1, D4 | Correctness and operations, in parallel where safe |
 | 6 | C1 → C2, C3, C4, C5 | Breadth once depth is real |

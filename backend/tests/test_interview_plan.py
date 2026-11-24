@@ -95,7 +95,7 @@ def test_plan_probe_budget_is_positive() -> None:
 def test_new_flag_is_declared_and_off_by_default() -> None:
     from app.core.flags import FLAG_GROUPS
 
-    assert "INTERVIEW_PLAN_ENABLED" in FLAG_GROUPS["phase2"]
+    assert "INTERVIEW_PLAN_ENABLED" in FLAG_GROUPS["phase_b"]
     assert settings.flag("INTERVIEW_PLAN_ENABLED") is True  # the suite turns it on
 
 
@@ -174,6 +174,17 @@ def test_plan_is_persisted_returned_and_announced(client: TestClient, db) -> Non
     account = register(client, college.code, email=f"plan{uuid.uuid4().hex[:6]}@example.com")
     token = account["access_token"]
     resume = upload_resume(client, token, _resume_text())
+    # B2: project sections are planned only for a *confirmed* profile. This test is
+    # about B1's plan plumbing, so it confirms the project the resume lists.
+    confirmed = client.get("/api/v1/projects", headers=auth_headers(token))
+    assert confirmed.status_code == 200, confirmed.text
+    profiles = confirmed.json()
+    assert profiles, "the resume fixture lists a project"
+    client.post(
+        f"/api/v1/projects/{profiles[0]['id']}/confirm",
+        headers=auth_headers(token),
+        json={"claims": {}},
+    )
 
     created = client.post(
         "/api/v1/interviews",
@@ -333,6 +344,7 @@ def test_mock_provider_accepts_the_new_prompt_variables() -> None:
         reference_points="- measures before changing",
         resume_block="[untrusted]",
         project_context="[untrusted]",
+        project_target="",
         question_bank="- How do you find the cause of a latency spike?",
         asked="- none",
         track_context="",

@@ -36,6 +36,7 @@ const ALL_ON = {
   CODING_TESTS_ENABLED: true,
   GD_ENABLED: true,
   MENTOR_REVIEW_ENABLED: true,
+  PROJECT_INTERVIEW_ENABLED: true,
 };
 
 describe("useNavItems", () => {
@@ -62,9 +63,17 @@ describe("useNavItems", () => {
       "/dashboard/sessions",
       "/dashboard/tests",
       "/dashboard/discussion",
+      "/dashboard/projects",
     ]) {
       expect(student, href).toContain(href);
     }
+  });
+
+  it("hides the projects page until PROJECT_INTERVIEW_ENABLED is on", () => {
+    // B2 ships dark: the route exists but the nav must not advertise it.
+    expect(hrefs("student")).not.toContain("/dashboard/projects");
+    setFlags({ PROJECT_INTERVIEW_ENABLED: true });
+    expect(hrefs("student")).toContain("/dashboard/projects");
   });
 
   it("hides a destination when only its flag is off", () => {

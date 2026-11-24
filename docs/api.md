@@ -88,12 +88,48 @@ Suggestions that introduce numbers, tools or employers absent from the source ar
 by the evidence guard, so `supported` is always true for returned suggestions. Missing
 evidence is guidance, never inserted text.
 
+## Projects — structured project evidence (B2)
+
+All five routes require **`PROJECT_INTERVIEW_ENABLED`**; with the flag off they return **404**
+(not 403), so an off feature cannot be enumerated. Student role only — an officer gets 403.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/projects?resume_id?` | One profile per project on the resume (latest when `resume_id` is omitted). Idempotent: creates/refreshes unconfirmed profiles from `resumes.parsed_data` |
+| POST | `/projects/sync?resume_id?` | Explicit re-read of the resume. Confirmed and student-edited profiles are **never** overwritten |
+| GET | `/projects/{id}` | Single profile, owner only |
+| POST | `/projects/{id}/confirm` | `{claims?: {artefact: {text}}, confirm?: bool}`. Sets `source: "student"` + `confirmed_at`; `confirm: false` withdraws. Unknown artefact keys → 422 |
+| DELETE | `/projects/{id}` | Removes our profile row only; the resume is untouched |
+
+```json
+{
+  "id": "...",
+  "name": "CampusRide",
+  "ordinal": 0,
+  "claims": {"architecture": {"text": "A FastAPI monolith", "source": "resume", "confidence": "medium"}},
+  "artefacts": ["architecture"],
+  "missing": ["database", "deployment", "..."],
+  "completeness": 0.077,
+  "unverified": ["Reduced average response time by 38%"],
+  "confirmed": false,
+  "confirmed_at": null,
+  "source": "resume",
+  "disclaimer": "Practice guidance, not a hiring decision."
+}
+```
+
+`claims` keys are exactly the 13 artefacts (problem, architecture, stack, database, apis,
+security, error_handling, deployment, testing, performance, limitations, tradeoffs, future_work).
+`source` is `resume` (found in the file), `inferred` (weak/generic match - the UI labels it
+"weak match") or `student` (only after the owner confirmed). Cross-college, co-tenant and
+cross-resume reads are all **404**. A missing resume is a 404 with a helpful detail.
+
 ## Interviews
 
 | Method | Path | Auth | Notes |
 | --- | --- | --- | --- |
 | GET | `/rubrics/active` | any signed-in | Rubric visible before starting |
-| POST | `/interviews` | student | `{resume_id, role, target_role?}` → 201 |
+| POST | `/interviews` | student | `{resume_id, role, target_role?, focus?, language?, mode?}` → 201; `focus` only honoured when `INTERVIEW_PLAN_ENABLED` |
 | GET | `/interviews` | student | Own interviews, newest first; officers get `[]` |
 | GET | `/interviews/{id}` | owner | Detail incl. turns, rubric scores, feedback |
 | POST | `/interviews/{id}/finish` | owner | Scores synchronously; 409 if already scored |

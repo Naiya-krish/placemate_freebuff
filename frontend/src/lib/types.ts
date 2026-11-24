@@ -46,6 +46,51 @@ export interface ResumeProject {
   bullets?: string[];
 }
 
+/**
+ * Structured project evidence (slice B2).
+ *
+ * Mirrors ``GET /projects``. One profile per project on the latest resume, with a
+ * claim per artefact. ``source`` is the provenance of the claim: ``resume`` when
+ * our extractor found it in the uploaded file, ``student`` only after the student
+ * confirmed or edited it. The UI must never present a ``resume`` claim as verified.
+ */
+export type ProjectArtefact =
+  | "problem"
+  | "architecture"
+  | "stack"
+  | "database"
+  | "apis"
+  | "security"
+  | "error_handling"
+  | "deployment"
+  | "testing"
+  | "performance"
+  | "limitations"
+  | "tradeoffs"
+  | "future_work";
+
+export interface ProjectClaim {
+  text: string;
+  source: "resume" | "student" | "inferred" | "empty";
+  confidence: "high" | "medium" | "low" | "none";
+}
+
+export interface ProjectProfile {
+  id: string;
+  resume_id: string;
+  name: string;
+  ordinal: number;
+  claims: Partial<Record<ProjectArtefact, ProjectClaim>>;
+  artefacts: ProjectArtefact[];
+  missing: ProjectArtefact[];
+  completeness: number;
+  unverified: string[];
+  confirmed: boolean;
+  confirmed_at: string | null;
+  source: "resume" | "student";
+  disclaimer: string;
+}
+
 export interface ParsedResume {
   full_name?: string;
   email?: string;

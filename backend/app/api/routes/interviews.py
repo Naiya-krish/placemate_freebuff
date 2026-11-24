@@ -73,6 +73,20 @@ def _rubric(db: DbSession, user: User) -> RubricVersion:
     return ensure_default_rubric(db, user.college_id)
 
 
+def _probe_intent(probe: dict[str, object]) -> dict[str, object]:
+    """Student-facing reason for a follow-up (B3).
+
+    Deliberately narrow: the trigger, the reason sentence and the hypothetical flag.
+    The classification list and the claim stay server-side, because they are a reading
+    of the candidate's answer and reading them out loud would feel like grading.
+    """
+    return {
+        "trigger": str(probe.get("trigger") or ""),
+        "reason": str(probe.get("reason") or ""),
+        "hypothetical": bool(probe.get("hypothetical")),
+    }
+
+
 async def _send_section(
     websocket: WebSocket, interview: Interview, *, include_probe: bool = False
 ) -> None:
@@ -683,15 +697,18 @@ async def interview_ws(websocket: WebSocket, interview_id: uuid.UUID) -> None:
                     # a new round, a new dimension inside a round, or a probe.
                     if step.next_round or not step.question.is_followup:
                         await _send_section(websocket, interview)
-                    await websocket.send_json(
-                        {
-                            "type": "question",
-                            "id": str(step.question.id),
-                            "round": step.question.round,
-                            "text": step.question.content,
-                            "is_followup": step.question.is_followup,
-                        }
-                    )
+                    payload = {
+                        "type": "question",
+                        "id": str(step.question.id),
+                        "round": step.question.round,
+                        "text": step.question.content,
+                        "is_followup": step.question.is_followup,
+                    }
+                    # B3: a probe tells the student *why* it was asked. Only the reason,
+                    # never the classification label or the score (there is none).
+                    if step.probe and step.question.is_followup:
+                        payload["probe"] = _probe_intent(step.probe)
+                    await websocket.send_json(payload)
                 elif step.finished:
                     await websocket.send_json({"type": "finished"})
 

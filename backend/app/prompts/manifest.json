@@ -50,6 +50,13 @@
       "temperature": 0.5,
       "max_tokens": 400
     },
+    "project_probe:v3": {
+      "version": "v3",
+      "file": "v3/project_probe.md",
+      "tier": "cheap",
+      "temperature": 0.4,
+      "max_tokens": 400
+    },
     "interview_followup:v1": {
       "version": "v1",
       "file": "v1/interview_followup.md",
@@ -63,6 +70,27 @@
       "tier": "cheap",
       "temperature": 0.5,
       "max_tokens": 400
+    },
+    "interview_followup:v3": {
+      "version": "v3",
+      "file": "v3/interview_probe.md",
+      "tier": "cheap",
+      "temperature": 0.4,
+      "max_tokens": 400
+    },
+    "interview_probe:v3": {
+      "version": "v3",
+      "file": "v3/interview_probe.md",
+      "tier": "cheap",
+      "temperature": 0.4,
+      "max_tokens": 400
+    },
+    "answer_assessment:v3": {
+      "version": "v3",
+      "file": "v3/answer_assessment.md",
+      "tier": "cheap",
+      "temperature": 0.0,
+      "max_tokens": 500
     },
     "scoring:v1": {
       "version": "v1",

@@ -1,7 +1,7 @@
 "use client";
 
 import { useAuthStore } from "@/lib/auth-store";
-import type { AuthResponse, Feedback, User } from "@/lib/types";
+import type { AuthResponse, Feedback, ProjectProfile, User } from "@/lib/types";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1").replace(
   /\/$/,
@@ -349,6 +349,18 @@ export const phase2Api = {
   },
   delivery: (text: string, language: Language = "en") =>
     api.post<DeliveryMetrics>("/voice/delivery", { text, language }),
+
+  // --- B2: structured project evidence -----------------------------------
+  // Every route is gated by PROJECT_INTERVIEW_ENABLED server-side (404 when off).
+  projects: () => api.get<ProjectProfile[]>("/projects"),
+  syncProjects: () => api.post<ProjectProfile[]>("/projects/sync"),
+  project: (id: string) => api.get<ProjectProfile>(`/projects/${id}`),
+  confirmProject: (
+    id: string,
+    claims: Partial<Record<string, { text: string }>>,
+    confirm = true,
+  ) => api.post<ProjectProfile>(`/projects/${id}/confirm`, { claims, confirm }),
+  deleteProject: (id: string) => api.delete<{ status: string }>(`/projects/${id}`),
 };
 
 export async function submitDispute(interviewId: string, reason: string) {

@@ -53,6 +53,9 @@ FLAG_DEFAULTS: dict[str, bool] = {
     "ASSESSMENT_MODE_ENABLED": False,
     "INTEGRITY_SIGNALS_ENABLED": False,
     "INTERVIEW_PLAN_ENABLED": False,
+    # Phase B — the differentiator. Each slice ships dark.
+    "PROJECT_INTERVIEW_ENABLED": False,
+    "INTERVIEW_PROBING_ENABLED": False,
     # Content/execution switches that were previously invisible in /config.
     "CONTENT_GATE_ENABLED": True,
     "JUDGE0_ENABLED": False,
@@ -218,6 +221,10 @@ class Settings(BaseSettings):
     assessment_mode_enabled: bool = False
     integrity_signals_enabled: bool = False
     interview_plan_enabled: bool = False
+    # Phase B2: structured project evidence + project-scoped interviews.
+    project_interview_enabled: bool = False
+    # Phase B3: substance-based adaptive probing (classify the answer, then decide).
+    interview_probing_enabled: bool = False
 
     # Calibration / content gate
     calibration_passed: bool = False

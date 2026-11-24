@@ -12,6 +12,7 @@ from app.api.routes import (
     interviews,
     officer,
     privacy,
+    projects,
     resumes,
     reviews,
     roadmap,
@@ -25,6 +26,9 @@ api_router.include_router(auth.router)
 api_router.include_router(privacy.router)
 api_router.include_router(resumes.router)
 api_router.include_router(interviews.router)
+# B2: structured project evidence. Every route is gated by
+# ``PROJECT_INTERVIEW_ENABLED`` (404 when off), like every other Phase B surface.
+api_router.include_router(projects.router)
 api_router.include_router(voice.router)
 api_router.include_router(dashboard.router)
 api_router.include_router(officer.router)

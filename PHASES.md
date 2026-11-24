@@ -6,8 +6,8 @@
 > [`docs/RISKS.md`](docs/RISKS.md) · [`docs/FIRST_SLICE.md`](docs/FIRST_SLICE.md)
 > **Authority:** `AGENTS.md` (unchanged; `CLAUDE.md` identical by test).
 >
-> **Last verified:** 2026-11-18 · HEAD `507b82c` · tag `pre-audit-baseline` · working tree clean
-> **Tests:** 359 backend · 27 frontend · ruff, mypy, eslint, tsc, prettier clean · build compiles
+> **Last verified:** 2026-11-23 · HEAD `507b82c` + uncommitted B2 slice · working tree dirty (B2)
+> **Tests:** 429 backend · 39 frontend · ruff, mypy, eslint, tsc clean · build verified separately
 
 ---
 
@@ -19,13 +19,13 @@
 | **1 — Core product** | 6 / 6 | ██████████ **100%** | ✅ Complete |
 | **2 — Practice & governance** | 8 / 8 | ██████████ **100%** | ✅ Complete behind flags |
 | **A — Stabilization** | 5 / 5 | ██████████ **100%** | ✅ Complete |
-| **B — Interview (differentiator)** | 1 / 5 | ██░░░░░░░░ **20%** | 🟡 In progress |
+| **B — Interview (differentiator)** | 2 / 5 | ████░░░░░░ **40%** | 🟡 In progress |
 | **C — Breadth** | 0 / 5 | ░░░░░░░░░░ **0%** | ⚪ Not started |
 | **D — Analytics, admin, hardening** | 0 / 4 | ░░░░░░░░░░ **0%** | ⚪ Not started |
 | **E — Collaboration** | 0 / 2 | ░░░░░░░░░░ **0%** | ⚪ Not started |
-| **TOTAL** | **26 / 41 slices** | ███████░░░ **63%** | 🟡 |
+| **TOTAL** | **27 / 41 slices** | ███████░░░ **65%** | 🟡 |
 
-**30 of 41 slices are complete. 15 remain.** Four of the remaining slices are in Phase B and directly
+**27 of 41 slices are complete. 14 remain.** Three of the remaining slices are in Phase B and directly
 serve the product's differentiator.
 
 ---
@@ -75,6 +75,9 @@ serve the product's differentiator.
 
 - [x] **B1** Interview plan: 4 focuses, 15 dimensions, ordered sections, per-section probe budget,
       persisted plan, web focus selector + preview + room chip — **behind `INTERVIEW_PLAN_ENABLED`, off by default**
+- [x] **B2** Structured project evidence: `project_profiles` table, deterministic claim extraction,
+      student confirmation, `/dashboard/projects`, project-scoped prompt `v3/project_probe` —
+      **behind `PROJECT_INTERVIEW_ENABLED`, off by default**
 
 ---
 
@@ -82,14 +85,14 @@ serve the product's differentiator.
 
 | # | Slice | Phase | Priority | Status today | Depends on | Size |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | **B2 Structured project evidence** | B | **P1** | class 3 | B1 ✅ | M |
-| 2 | **B3 Adaptive probing on substance** | B | **P1** | class 2 | B1 ✅, B2 | M |
+| 1 | **B2 Structured project evidence** | B | **P1** | ✅ class 1 (behind flag) | B1 ✅ | M |
+| 2 | **B3 Adaptive probing on substance** | B | **P1** | class 2 (schema only) | B1 ✅, B2 ✅ | M |
 | 3 | **B4 Per-question evaluation** | B | P1 | class 5 | B3 | M |
 | 4 | B5 HR / behavioural depth | B | P4 | class 2 | B1 ✅, B3 | S |
 | 5 | C1 Coding & DSA platform | C | P2 | class 2 — 🔴 **blocked** (Judge0 unverified) | Phase A ✅ | L |
 | 6 | C2 Core CS learning | C | P2 | class 3 | C1 | M |
 | 7 | C3 Aptitude topic practice | C | P3 | class 2 | — | S |
-| 8 | C4 Company / JD preparation | C | P5 | class **6 missing** | B1 ✅, B2 | M |
+| 8 | C4 Company / JD preparation | C | P5 | class **6 missing** | B1 ✅, B2 ✅ | M |
 | 9 | C5 Placement simulation | C | P6 | class **6 missing** | C1, C3, C4 | L |
 | 10 | D1 Admin console completion | D | **P1** | class 3 | Phase A ✅ | M |
 | 11 | D2 Officer analytics depth | D | P1 | class 1→2 | B4 | M |
@@ -108,7 +111,7 @@ serve the product's differentiator.
 ```
         ┌──────────────────────────────────────────────┐
         │  Phase B — the differentiator                │
-        │  B1 ✅ ──► B2 ──► B3 ──► B4                  │
+        │  B1 ✅ ──► B2 ✅ ──► B3 ──► B4                │
         │                    │      ├──► D2, D3, E1    │
         │                    └──► B5                    │
         └──────────────────────────────────────────────┘
@@ -118,9 +121,9 @@ serve the product's differentiator.
    Phase C and E must NOT start before B3 lands, unless explicitly re-prioritised.
 ```
 
-**Why B2 next:** `AGENTS.md` §15 makes project interviews half the differentiator, and **B3 has nothing
-to probe without the claims B2 extracts.** Skipping B2 makes B3 probe the transcript only, which is
-far weaker. Full argument in [`docs/FIRST_SLICE.md`](docs/FIRST_SLICE.md).
+**Why B3 next:** B2 now supplies the material — confirmed claims across 13 project artefacts. `B3`
+adds the intelligence that decides *which* claim to probe and *why*. Until B3 lands, project questions
+are grounded but not adaptive. Full argument in [`docs/FIRST_SLICE.md`](docs/FIRST_SLICE.md).
 
 ---
 
@@ -155,15 +158,15 @@ far weaker. Full argument in [`docs/FIRST_SLICE.md`](docs/FIRST_SLICE.md).
 
 | Check | Result |
 | --- | --- |
-| `pytest -q` | **359 passed** (15 files) |
-| `npm run test -- --run` | **27 passed** (4 files) |
+| `pytest -q` | **429 passed** (17 files) |
+| `npm run test -- --run` | **39 passed** (5 files) |
 | `ruff check` / `ruff format --check` | clean |
 | `mypy app` | clean (104 files) |
-| `npm run typecheck` / `lint` / `prettier --check` | clean |
-| `npm run build` | ✓ compiles, 22 routes |
-| Migrations | 3, head `b1c4e7a90d21`, verified on empty **and** populated DB |
+| `npm run typecheck` / `lint` | clean (2 pre-existing warnings in untouched files) |
+| `npm run build` | see slice report — run separately |
+| Migrations | 5, head `e4a9c1f7d2b8`, verified on empty **and** populated DB **and** the real dev DB |
 | Feature flags | 21 declared, all default-off except `SIGNUP_ENABLED`, `OCR_FALLBACK_ENABLED`, `CONTENT_GATE_ENABLED` |
-| ADRs | 011–017 |
+| ADRs | 011–018 |
 
 **Not verified anywhere yet:** Playwright e2e, secret scan, axe accessibility, Judge0 execution, live
 voice. All four are Phase D/C work and are recorded as risks, not silently assumed.
@@ -172,9 +175,9 @@ voice. All four are Phase D/C work and are recorded as risks, not silently assum
 
 ## 8. How to use this file
 
-* **Asking "are we nearly done?"** → §1. 63% of slices; the remaining 37% is mostly the differentiator
+* **Asking "are we nearly done?"** → §1. 65% of slices; the remaining 35% is mostly the differentiator
   and breadth, not plumbing.
-* **Asking "what do I build next?"** → §3 row 1: **B2**.
+* **Asking "what do I build next?"** → §3 row 2: **B3**.
 * **Asking "what is blocked and why?"** → C1 (Judge0), and anything depending on B4.
 * **Asking "is anything broken?"** → §6. Nothing High is open except an over-claim in copy.
 

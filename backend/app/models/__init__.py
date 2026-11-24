@@ -48,6 +48,7 @@ from app.models.human import (
     SessionCredit,
 )
 from app.models.interview import Interview, InterviewScore, InterviewTurn
+from app.models.project import ProjectProfile
 from app.models.question import QuestionBank
 from app.models.resume import Resume, ResumeAnalysis
 from app.models.roadmap import (
@@ -112,6 +113,7 @@ __all__ = [
     "PeerRound",
     "PilotSurvey",
     "PlacementOutcome",
+    "ProjectProfile",
     "QuestionBank",
     "QuestionFlag",
     "ReadinessSnapshot",

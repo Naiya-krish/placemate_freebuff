@@ -12,6 +12,9 @@ Ideas that are **not** in the current slice. Do not build from here without a pr
 | **Anchors editor** | Anchors are seeded and read from `rubric_anchors`, but there is no admin UI to write them. | S |
 | **Real OCR** | `pytesseract` is wired; the Tesseract binary is not shipped. Scanned PDFs fall back to `needs_review`. | S |
 | **Real voice adapters** | Google STT/TTS adapters are written but untested against a live project. | S |
+| **Project claim extraction is keyword-deterministic** | It cannot detect a project described in prose the rules do not recognise; those artefacts stay `not stated` and the student fills them in. A model-assisted extractor is deliberately *not* used (ADR rationale in `services/project_evidence.py`). | M |
+| **Project profiles are per-resume** | A profile is tied to one resume; there is no merge across versions. Re-uploading a resume produces a fresh set of unconfirmed profiles. | S |
+| **No "project deleted" tombstones** | A deleted profile is recreated (unconfirmed) on the next `GET /projects`. A dismissed-forever state needs a column. | S |
 | **Judge0 in CI** | Sandbox containment tests run against the mock; the Judge0 path needs its own integration test on a machine with Docker. | M |
 | **Excel export** | CSV and PDF exist; Excel was not requested by any slice gate. | S |
 | **In-app video for live sessions** | Deliberately out of scope: links only. | L |
@@ -38,7 +41,7 @@ they are not lost:
 | Admin UI for content gate, settings, queues, anchors | API is correct and now flag-gated; the **page** is still missing | D1 |
 | ARQ scoring never exercised against a real Redis | Queue path verified only by unit tests + unreachable-Redis path | D4 |
 | Interview plan is client-mirrored for preview | Preview constants in `frontend/src/lib/interview-plan.ts` duplicate `FOCUS_SECTIONS`; pinned by a backend test (ADR-014), but a shared schema/spec export would be better | A3 |
-| No structured project evidence | Only the first project name reaches the prompt | B2 |
+| ~~No structured project evidence~~ | **B2 done** — `project_profiles`, confirmation, per-section targeting, `v3/project_probe`. Confidence in probing a *shallow* answer is still B3 | B2 ✅, B3 |
 | No per-question evaluation | Whole-interview score only | B4 |
 | No company / JD-driven interview | JD used for resume scoring only | C4 |
 | No placement simulation | `Interview.phase` exists but is unused | C5 |

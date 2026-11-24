@@ -77,6 +77,16 @@ class Interview(Base):
     # question selection exactly as before.
     plan: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
 
+    # --- B3: adaptive probing (schema shipped by revision c2d5f8b13e46) ---
+    # ``followup_depth`` is the length of the probe thread currently open, i.e. how
+    # many follow-ups in a row have been spent since the last direct question.
+    # ``followup_plan`` holds the engine's view of that thread:
+    # ``{dimension, trigger, claim, trigger_turn_id, thread_turn_ids, count, depth}``.
+    # Both stay empty/zero when ``INTERVIEW_PROBING_ENABLED`` is off, which keeps the
+    # pre-B3 behaviour byte-identical.
+    followup_depth: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    followup_plan: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
+
 
 class InterviewTurn(Base):
     __tablename__ = "interview_turns"
@@ -108,6 +118,14 @@ class InterviewTurn(Base):
     source: Mapped[str] = mapped_column(String(20), default="text", nullable=False)
     edited: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     delivery_metrics: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
+
+    # --- B3: adaptive probing (schema shipped by revision c2d5f8b13e46) ---
+    # A candidate turn carries the validated assessment of that answer (how it was
+    # classified and why a probe was or was not justified). An interviewer turn
+    # carries the dimension it examines. Both are empty/None before B3 or when the
+    # feature is off. See ``app/services/probing.py``.
+    assessment: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
+    dimension: Mapped[str | None] = mapped_column(String(40))
 
 
 class InterviewScore(Base):

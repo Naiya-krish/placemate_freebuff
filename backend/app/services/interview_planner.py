@@ -75,7 +75,7 @@ _MIXED: tuple[SectionSpec, ...] = (
     SectionSpec(Round.TECHNICAL.value, "conceptual", "medium", 1, 1),
     SectionSpec(Round.TECHNICAL.value, "tradeoffs", "medium", 1, 1),
     SectionSpec(Round.TECHNICAL.value, "debugging", "hard", 1, 1),
-    SectionSpec(Round.HR.value, "hr_behavioural", "medium", 2, 0),
+    SectionSpec(Round.HR.value, "hr_behavioural", "medium", 2, 1),
 )
 
 # A project focus keeps the full project arc and one technical section, so the
@@ -86,7 +86,7 @@ _PROJECT: tuple[SectionSpec, ...] = (
     SectionSpec(Round.PROJECT.value, "project_reliability", "hard", 1, 1),
     SectionSpec(Round.PROJECT.value, "project_limits", "hard", 1, 1),
     SectionSpec(Round.TECHNICAL.value, "conceptual", "medium", 1, 1),
-    SectionSpec(Round.HR.value, "hr_behavioural", "medium", 1, 0),
+    SectionSpec(Round.HR.value, "hr_behavioural", "medium", 1, 1),
 )
 
 # A technical focus moves depth into the engineering dimensions.
@@ -98,7 +98,7 @@ _TECHNICAL: tuple[SectionSpec, ...] = (
     SectionSpec(Round.TECHNICAL.value, "api_design", "medium", 1, 1),
     SectionSpec(Round.TECHNICAL.value, "security", "hard", 1, 1),
     SectionSpec(Round.TECHNICAL.value, "debugging", "hard", 1, 0),
-    SectionSpec(Round.HR.value, "hr_behavioural", "easy", 1, 0),
+    SectionSpec(Round.HR.value, "hr_behavioural", "easy", 1, 1),
 )
 
 # System design: performance, scalability and a full design scenario.
@@ -109,7 +109,7 @@ _SYSTEM_DESIGN: tuple[SectionSpec, ...] = (
     SectionSpec(Round.TECHNICAL.value, "scalability", "hard", 1, 1),
     SectionSpec(Round.TECHNICAL.value, "system_design", "hard", 1, 1),
     SectionSpec(Round.TECHNICAL.value, "database_design", "hard", 1, 1),
-    SectionSpec(Round.HR.value, "hr_behavioural", "easy", 1, 0),
+    SectionSpec(Round.HR.value, "hr_behavioural", "easy", 1, 1),
 )
 
 FOCUS_SECTIONS: dict[str, tuple[SectionSpec, ...]] = {
@@ -119,7 +119,7 @@ FOCUS_SECTIONS: dict[str, tuple[SectionSpec, ...]] = {
     "system_design": _SYSTEM_DESIGN,
 }
 
-PLAN_VERSION = "b1.1"
+PLAN_VERSION = "b1.2"
 
 # Minimum number of distinct dimensions a SWE-class plan must cover. This is the
 # acceptance criterion of slice B1, asserted by the test suite.

@@ -463,6 +463,10 @@ def _mock_question(variables: dict[str, Any]) -> dict[str, Any]:
             "source_question": "",
         }
 
+    # Capped to the plan's slot count: one question per dimension unless the plan
+    # gives that dimension a fallback (the HR section asks two behavioural ones).
+    # A mock question must never repeat, so every candidate is filtered against
+    # everything asked so far (this round and earlier rounds).
     template = DIMENSION_QUESTIONS[dimension]
     dimension_goal = str(variables.get("dimension_goal", "")).rstrip(".")
 
@@ -472,10 +476,6 @@ def _mock_question(variables: dict[str, Any]) -> dict[str, Any]:
             dimension_goal=dimension_goal or "a core concept",
         )
 
-    # Capped to the plan's slot count: one question per dimension unless the plan
-    # gives that dimension a fallback (the HR section asks two behavioural ones).
-    # A mock question must never repeat, so every candidate is filtered against
-    # everything asked so far (this round and earlier rounds).
     history = {q.strip().lower() for q in asked_in_round}
     history |= {str(q).strip().lower() for q in variables.get("asked_all", []) or []}
 
@@ -743,6 +743,168 @@ def _mock_gd_moderator(variables: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+# --- B3: adaptive probing ----------------------------------------------------
+
+# Technologies the mock can notice in an answer. Used only to place the answer's
+# words into the assessment; the real provider decides for itself.
+_MOCK_TECHS = (
+    "fastapi",
+    "django",
+    "flask",
+    "react",
+    "next.js",
+    "postgresql",
+    "postgres",
+    "mysql",
+    "mongodb",
+    "redis",
+    "docker",
+    "kubernetes",
+    "aws",
+    "gcp",
+    "azure",
+    "kafka",
+    "rabbitmq",
+    "graphql",
+    "tensorflow",
+    "pytorch",
+    "spark",
+    "hadoop",
+    "jenkins",
+)
+
+
+def _mock_assessment(variables: dict[str, Any]) -> dict[str, Any]:
+    """Deterministic answer classification (B3).
+
+    Mirrors the reading a careful human interviewer would make of the answer text: a
+    number with no measurement is a metric gap, a mechanism is a claim worth a depth
+    probe, filler is shallow. It never sees or produces a score.
+    """
+    answer = str(variables.get("last_answer", "") or "").strip()
+    earlier = str(variables.get("earlier_turns", "") or "").lower()
+    lower = answer.lower()
+    words = lower.split()
+
+    classifications: list[str] = []
+    numbers = [n for n in re.findall(r"\b\d+(?:\.\d+)?\s?%", answer)]
+    numbers += [n for n in re.findall(r"\b\d[\d,]*\s?(?:ms|s|users|req/s|rps|rows)", answer)]
+    measured = bool(
+        re.search(
+            r"(?i)\b(measured|benchmark|profil|monitor|metric|dashboard|observed|before|after)\b",
+            answer,
+        )
+    )
+    mechanism = bool(
+        re.search(
+            r"(?i)\b(because|so that|so i|which means|instead|trade-?off|for example|index|"
+            r"schema|cache|queue|retry|lock|test|failure|error|latency|throughput|memory|cpu|"
+            r"cost|join|designed|modelled)\b",
+            answer,
+        )
+    )
+    named_tech = next((tech for tech in _MOCK_TECHS if tech in lower), "")
+    stated = str(variables.get("project_block", "") or "").lower()
+    mentioned_earlier = bool(named_tech) and named_tech in earlier
+
+    if len(words) < 18 and not numbers:
+        classifications.append("shallow")
+        trigger = "shallow"
+        claim = ""
+    elif numbers and not measured:
+        classifications.append("quantified_claim")
+        classifications.append("claim_present")
+        trigger = "metric_credibility"
+        claim = next(
+            (sent for sent in re.split(r"(?<=[.!?])\s+", answer) if numbers[0] in sent), answer
+        )
+    elif not mechanism and len(words) >= 18:
+        classifications.append("shallow")
+        trigger = "shallow"
+        claim = ""
+    elif named_tech and not mentioned_earlier and named_tech not in stated:
+        classifications.append("unsupported_technology")
+        classifications.append("claim_present")
+        trigger = "unverified_technology"
+        claim = named_tech
+    else:
+        classifications.append("claim_present")
+        trigger = "technical_depth"
+        claim = " ".join(answer.split()[:16])
+
+    claim_status = "supported" if mechanism else "unsupported"
+    reason = {
+        "metric_credibility": "A number was claimed without saying how it was measured.",
+        "technical_depth": "A technical claim was made without the mechanism behind it.",
+        "unverified_technology": "A technology appeared that the student never stated.",
+        "shallow": "The answer stayed at keywords and generalities.",
+    }.get(trigger, "")
+    return {
+        "classifications": classifications,
+        "claim": claim[:200],
+        "claim_status": claim_status,
+        "technology": named_tech if trigger == "unverified_technology" else "",
+        "trigger": trigger,
+        "evidence_ref": "",
+        "reason": reason,
+        "hypothetical": bool(variables.get("hypothetical", False)),
+    }
+
+
+def _mock_probe(variables: dict[str, Any]) -> dict[str, Any]:
+    """Deterministic probe for a decided trigger (B3)."""
+    trigger = str(variables.get("trigger", "technical_depth") or "technical_depth")
+    answer = str(variables.get("last_answer", "") or "").strip()
+    claim = str(variables.get("claim", "") or "").strip()
+    asked = {str(q).strip().lower()[:60] for q in variables.get("asked", []) or []}
+    asked |= {
+        str(q).strip().lower()[:60]
+        for q in variables.get("asked_in_round", []) or []
+        if str(q).strip()
+    }
+    snippet = " ".join(answer.split()[:9]).rstrip(" ,.;")
+    # The opening of every probe references the candidate's own words, which keeps one
+    # answer's probe from ever being a verbatim repeat of another's. The *facet* comes
+    # from the engine's distinct angle list, so one consistent candidate cannot be asked
+    # the same review question in every section. Nothing here invents a project fact.
+    from app.services.probing import angle_for
+
+    probe_index = int(variables.get("probe_index", 0) or 0)
+    angle = angle_for(probe_index)
+    openings = {
+        "metric_credibility": (
+            f"You quoted {claim[:40] or 'that number'} - how did you measure it? "
+        ),
+        "technical_depth": f"You said “{snippet}…”. Walk me through the actual mechanism. ",
+        "unverified_technology": (
+            f"You mentioned {claim or 'that technology'} - what exactly did you use it for? "
+        ),
+        "internal_consistency": "That differs from what you said earlier in this interview. ",
+        "off_topic": "Let's come back to the question that was asked. ",
+        "shallow": f"You said “{snippet}…”. ",
+    }
+    opening = openings.get(trigger, openings["technical_depth"])
+    question = f"{opening}{angle}"
+    if question.strip().lower()[:60] in asked:
+        # The angle was already used earlier in this interview: take the next unused one.
+        for extra in range(1, 9):
+            alternative = f"{opening}{angle_for(probe_index + extra)}"
+            if alternative.strip().lower()[:60] not in asked:
+                question = alternative
+                break
+    if question.strip().lower()[:60] in asked:
+        question = (
+            f"Taking a different angle, probe {probe_index + 1}: what would a reviewer of your "
+            "work still want to know?"
+        )
+    return {
+        "question": question[:400],
+        "intent": f"probe {trigger}",
+        "difficulty": str(variables.get("depth", "medium")),
+        "hypothetical": bool(variables.get("hypothetical", False)),
+    }
+
+
 def _mock_cards(variables: dict[str, Any]) -> dict[str, Any]:
     names = variables.get("project_names", []) or []
     cards = []
@@ -788,10 +950,20 @@ class MockProvider:
             payload = _mock_resume_parse(variables)
         elif task == "resume_analysis":
             payload = _mock_analysis(variables)
-        elif task == "interview_question":
+        elif task == "interview_question" or task == "project_probe":
+            # ``project_probe`` (slice B2) produces the same schema as
+            # ``interview_question``; the mock answers both from the dimension pool,
+            # so a project focus still exercises the real prompt-selection path.
             payload = _mock_question(variables)
         elif task == "interview_followup":
             payload = _mock_followup(variables)
+        elif task == "answer_assessment":
+            # B3: classify the answer before deciding on a probe. Returns the closed
+            # classification set only; never a score.
+            payload = _mock_assessment(variables)
+        elif task == "interview_probe":
+            # B3: write the probe the engine decided on, for a named trigger.
+            payload = _mock_probe(variables)
         elif task == "scoring":
             payload = _mock_score(variables)
         elif task == "interview_feedback":

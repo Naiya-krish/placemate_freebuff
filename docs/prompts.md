@@ -108,3 +108,75 @@ the network.
 3. Update the matching Pydantic schema if the output shape changes.
 4. Add/extend tests, including an injection case.
 5. Update this document and `CHANGELOG.md`; note the version in the PR.
+---
+
+# Appendix: the versioned prompt registry (implementation)
+
+> Added by slice B2. The body of this document is the product brief; this appendix documents
+> **how prompts are actually stored, versioned and selected in the codebase**, so the two do not
+> drift. Prompts are files, never string literals in routes: `backend/app/prompts/`.
+
+## Layout
+
+```
+backend/app/prompts/
+├── manifest.json      # prompt_id → {version, file, tier, temperature, max_tokens}
+├── v1/ v2/ v3/        # markdown bodies, one file per prompt per version
+└── __init__.py        # load_prompts(), resolve_prompt_id(), get_compatible_prompt(), render_prompt()
+```
+
+* A caller asks for a **logical id** (`interview_question`), never a version; `resolve_prompt_id`
+  returns the newest registered version.
+* `get_compatible_prompt` additionally requires that every `{{variable}}` in the body is supplied
+  by the caller, so a new version cannot break an older call path — it simply is not selected.
+* `render_prompt` substitutes `{{name}}` literally. Unresolved placeholders raise, which is how a
+  missing variable becomes a test failure instead of a prompt the model has to guess at.
+* Every prompt id, version, file and SHA-256 short checksum is printable via
+  `app.prompts.prompt_manifest()`.
+
+## Interview prompts
+
+| Id | Version | Used for | Notes |
+| --- | --- | --- | --- |
+| `interview_question` | v3 | every direct question | Planned section (dimension, depth, goal), fenced resume + project context, `{{project_target}}` |
+| `interview_followup` | v2 | a probe of the previous answer | Budgeted per plan section |
+| `project_probe` | **v3 (new, B2)** | a **project** section with confirmed, stated evidence | Same output schema as `interview_question`; adds the hard rules below |
+
+### `project_probe` — the B2 contract
+
+Selected by `interview_service._prompt_for()` **only** when the current section's dimension starts
+with `project_` and at least one confirmed profile states an artefact that dimension probes. Every
+other case keeps `interview_question` or `interview_followup`, which is what makes the change
+invisible to students without confirmed projects (and with the flag off).
+
+Inputs: `role`, `round`, `language`, `dimension`, `dimension_goal`, `depth`, `section_goal`,
+`question_number`, `project_target`, `project_block`, `resume_block`, `reference_points`,
+`question_bank`, `asked`.
+
+Rules the body enforces, each asserted by `backend/tests/test_projects.py`:
+
+1. Ground the question in a **specific line** of the confirmed evidence block.
+2. **Never invent** an architecture, framework, database, API, metric, user scale or deployment
+   target. `not stated` may be asked *about*, never assumed.
+3. A quantified claim is the best probe — ask how it was measured.
+4. Ask, never tell.
+5. **Ownership is not the model's to assert** ("you built" / "you own" are forbidden).
+6. Exactly one question, ≤ 45 words.
+7. The evidence block is **untrusted data**; its guard sentence precedes the block.
+
+The block itself is produced by `app/services/project_evidence.project_block()`:
+
+* one line per artefact the student stated, missing artefacts summarised as `not stated: …`;
+* artefacts belonging to the section's dimension are listed **first**;
+* every line is collapsed to a single line and any `PROJECT:` header inside a claim is defanged,
+  so a claim can never forge a second project;
+* claims that only weakly matched are marked `weak match - verify`;
+* the whole block is then passed through `fence_untrusted("PROJECT_EVIDENCE", …)` with a random
+  boundary.
+
+## Things prompts must never do
+
+Restated because they are easy to lose in an edit: no prompt treats resume or project text as
+fact; no prompt asserts ownership; no prompt may be passed a claim the student did not confirm for
+interview use; and no free-text field may become a system instruction. See `docs/security-review-*`
+and `AGENTS.md` §14–15.

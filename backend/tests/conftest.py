@@ -37,6 +37,10 @@ os.environ["GD_ENABLED"] = "true"
 os.environ["ASSESSMENT_MODE_ENABLED"] = "true"
 os.environ["INTEGRITY_SIGNALS_ENABLED"] = "true"
 os.environ["INTERVIEW_PLAN_ENABLED"] = "true"
+os.environ["PROJECT_INTERVIEW_ENABLED"] = "true"
+# B3: adaptive probing. The suite exercises the real engine end to end; the
+# flag-off path has its own explicit tests.
+os.environ["INTERVIEW_PROBING_ENABLED"] = "true"
 os.environ["API_PUBLIC_URL"] = "http://localhost:8000"
 os.environ["FRONTEND_URL"] = "http://localhost:3000"
 

@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -19,8 +20,8 @@ from app.models.rubric import RubricVersion
 from app.models.usage import UsageEvent
 from app.models.user import User
 from app.prompts import prompt_version
-from app.schemas.ai import FeedbackAI, InterviewQuestionAI
-from app.services import gamification
+from app.schemas.ai import AnswerAssessmentAI, FeedbackAI, InterviewQuestionAI, ProbeQuestionAI
+from app.services import gamification, probing
 from app.services.defaults import active_rubric, apply_track_weights, role_code
 from app.services.embeddings import retrieve_questions
 from app.services.llm.client import LLMClient
@@ -49,6 +50,8 @@ class NextStep:
     next_round: str | None = None
     finished: bool = False
     events: list[dict[str, Any]] = field(default_factory=list)
+    #: B3 probe metadata for the question just generated (``None`` when no probe).
+    probe: dict[str, Any] | None = None
 
 
 def _track_context(db: Session, user: User) -> tuple[str | None, dict[str, Any]]:
@@ -129,7 +132,7 @@ def create_interview(
     code = role_code(target_role or user.target_role or role)
     track_slug, track_meta = _track_context(db, user)
     track_rounds = track_meta.get("rounds") or [r.value for r in ROUND_ORDER]
-    plan = _build_plan_if_enabled(resume=resume, role=code, focus=focus, rounds=track_rounds)
+    plan = _build_plan_if_enabled(db, resume=resume, role=code, focus=focus, rounds=track_rounds)
     opening_round = (plan or {}).get("opening_round") or track_rounds[0]
     interview = Interview(
         college_id=user.college_id,
@@ -166,7 +169,7 @@ def _interview_budget_seconds() -> int:
 
 
 def _build_plan_if_enabled(
-    *, resume: Resume | None, role: str, focus: str | None, rounds: list[str]
+    db: Session, *, resume: Resume | None, role: str, focus: str | None, rounds: list[str]
 ) -> dict[str, Any]:
     """Return the declared plan, or ``{}`` when the feature is off.
 
@@ -183,9 +186,47 @@ def _build_plan_if_enabled(
     return build_plan(
         focus=focus,
         role=role,
-        has_projects=bool(_project_names(resume)),
+        # B2: with structured project evidence the project arc is driven by the
+        # student's *confirmed* profiles, not by names scraped from the resume.
+        has_projects=_has_interview_projects(db, resume),
         rounds=rounds,
     )
+
+
+def _has_interview_projects(db: Session, resume: Resume | None) -> bool:
+    """Whether a project section can be grounded in real evidence.
+
+    Always true off B2 (unchanged: any listed project name counts). With B2 on, at
+    least one project must have been **confirmed by the student**, because an
+    unconfirmed profile is the resume's words and must never be interviewed as if
+    it were theirs. Uses the caller's session so a profile confirmed earlier in the
+    same request is visible.
+    """
+    if resume is None or not _project_names(resume):
+        return False
+    from app.core.flags import is_enabled
+
+    if not is_enabled("PROJECT_INTERVIEW_ENABLED"):
+        return True
+    from app.models.project import ProjectProfile
+
+    try:
+        row = (
+            db.query(ProjectProfile.id)
+            .filter(
+                ProjectProfile.college_id == resume.college_id,
+                ProjectProfile.user_id == resume.user_id,
+                ProjectProfile.resume_id == resume.id,
+                ProjectProfile.confirmed.is_(True),
+            )
+            .first()
+        )
+    except (OperationalError, ProgrammingError):
+        # Table not migrated yet: fail closed (no project sections) instead of
+        # asking about projects the student never confirmed.
+        logger.warning("project_profiles unavailable; plan omits project sections")
+        return False
+    return row is not None
 
 
 def plan_summary(interview: Interview) -> list[dict[str, Any]]:
@@ -248,6 +289,7 @@ def _save_turn(
     is_followup: bool = False,
     hint_used: bool = False,
     question_id: uuid.UUID | None = None,
+    dimension: str | None = None,
 ) -> InterviewTurn:
     count = db.query(InterviewTurn).filter(InterviewTurn.interview_id == interview.id).count()
     turn = InterviewTurn(
@@ -260,6 +302,7 @@ def _save_turn(
         is_followup=is_followup,
         hint_used=hint_used,
         question_id=question_id,
+        dimension=dimension or None,
         source="voice" if interview.mode == "voice" else "text",
     )
     db.add(turn)
@@ -323,15 +366,115 @@ def _reference_points(candidates: list[Any]) -> str:
     return "\n".join(f"- {line}" for line in lines[:6]) or "- (see question bank)"
 
 
-def _project_evidence(resume: Resume | None, section: dict[str, Any] | None) -> str:
+def _has_stated_claim(profiles: list[dict[str, Any]], dimension: str) -> bool:
+    """Whether any confirmed project states something the dimension can build on."""
+    from app.services.project_evidence import DIMENSION_ARTEFACTS
+
+    wanted = DIMENSION_ARTEFACTS.get(dimension, ()) or ("problem", "architecture")
+    for profile in profiles:
+        claims = profile.get("claims") or {}
+        if any((claims.get(artefact) or {}).get("text") for artefact in wanted):
+            return True
+    return False
+
+
+def _prompt_for(
+    *,
+    followup: bool,
+    section: dict[str, Any] | None,
+    profiles: list[dict[str, Any]],
+    adaptive: bool = False,
+) -> str:
+    """Prompt id for this turn.
+
+    ``project_probe`` (B2) is used only when a project section has confirmed, stated
+    evidence to probe. A follow-up keeps its own prompt, and a project section with no
+    usable evidence falls back to ``interview_question`` - question selection and every
+    flag-off path therefore stay exactly as they were.
+
+    ``followup`` (B3) is chosen only for a probe the engine actually decided on; every
+    other follow-up keeps ``interview_followup`` as before.
+    """
+    if followup:
+        return "interview_probe" if adaptive else "interview_followup"
+    dimension = str((section or {}).get("dimension") or "")
+    if dimension.startswith("project_") and _has_stated_claim(profiles, dimension):
+        return "project_probe"
+    return "interview_question"
+
+
+def _project_evidence(
+    resume: Resume | None,
+    section: dict[str, Any] | None,
+    profiles: list[dict[str, Any]] | None = None,
+) -> str:
     """Project context for the interviewer prompt.
 
-    Every round gets the compact, candidate-stated project evidence; the helper
-    takes the section so a later slice can narrow it per dimension without
-    changing the prompt contract.
+    When B2 is on, ``profiles`` are the student's **confirmed** project profiles and
+    the structured block is used: every artefact the student actually claimed, across
+    every project, so a question can target architecture, data, security or
+    deployment specifically instead of a bare project name.
+
+    The current section's dimension decides which artefacts are listed first, and
+    which project the question must open on (see :func:`_target_project`), so a
+    ``project_data`` section is grounded in what the student said about their schema
+    rather than in their deployment story.
+
+    When B2 is off (or the student has no confirmed projects) this falls back to
+    :func:`_project_block`, which is exactly the prompt the interviewer received
+    before this slice - that is what keeps flag-off behaviour unchanged.
     """
-    del section
+    if profiles:
+        from app.services.project_evidence import project_block
+
+        return project_block(
+            _project_order(profiles, section),
+            dimension=str((section or {}).get("dimension") or "") or None,
+        )
     return _project_block(resume)
+
+
+def _project_order(
+    profiles: list[dict[str, Any]], section: dict[str, Any] | None
+) -> list[dict[str, Any]]:
+    """Projects with the one the section should open on first.
+
+    Rotation, not invention: every confirmed project gets asked about, and the
+    project that starts the list is the one that best evidences the section's
+    dimension (the artefact the dimension is about), ties broken by resume order.
+    A section with no dimension keeps resume order.
+    """
+    from app.services.project_evidence import DIMENSION_ARTEFACTS
+
+    dimension = str((section or {}).get("dimension") or "")
+    wanted = DIMENSION_ARTEFACTS.get(dimension, ())
+    if not wanted:
+        return list(profiles)
+
+    def rank(item: tuple[int, dict[str, Any]]) -> tuple[int, int]:
+        index, profile = item
+        claims = profile.get("claims") or {}
+        best = next(
+            (n for n, artefact in enumerate(wanted) if (claims.get(artefact) or {}).get("text")),
+            len(wanted),
+        )
+        return (best, index)
+
+    return [profile for _index, profile in sorted(enumerate(profiles), key=rank)]
+
+
+def _target_project(profiles: list[dict[str, Any]], section: dict[str, Any] | None) -> str:
+    """The confirmed project this section must ask about, or ``""``.
+
+    Empty when B2 is off, when no profile is confirmed, or when the current section
+    is not a project section - in which case the legacy behaviour stands.
+    """
+    if not profiles:
+        return ""
+    dimension = str((section or {}).get("dimension") or "")
+    if section is not None and not dimension.startswith("project_"):
+        return ""
+    return str(_project_order(profiles, section)[0].get("name", ""))
 
 
 def _project_block(resume: Resume | None) -> str:
@@ -453,6 +596,47 @@ def _probe_budget_left(
     return max(0, budget - max(0, spent_in_round - earlier_budget))
 
 
+def _confirmed_project_profiles(
+    db: Session, interview: Interview, resume: Resume | None
+) -> list[dict[str, Any]]:
+    """Confirmed project profiles for this interview, or ``[]`` when B2 is off.
+
+    Only **confirmed** profiles are used. An unconfirmed profile is the resume's
+    words, not the student's, and ``AGENTS.md`` section 15 forbids treating resume
+    text as proof of ownership. A project the student deleted has no row, so it can
+    never be asked about.
+
+    Tenant-scoped by construction: the query filters ``college_id`` *and* ``user_id``
+    as well as the interview's own resume, so one student's project evidence cannot
+    reach another student's interview.
+    """
+    from app.core.flags import is_enabled
+
+    if not is_enabled("PROJECT_INTERVIEW_ENABLED") or resume is None:
+        return []
+    from app.models.project import ProjectProfile
+
+    rows = (
+        db.query(ProjectProfile)
+        .filter(
+            ProjectProfile.college_id == interview.college_id,
+            ProjectProfile.user_id == interview.user_id,
+            ProjectProfile.resume_id == resume.id,
+            ProjectProfile.confirmed.is_(True),
+        )
+        .order_by(ProjectProfile.ordinal.asc())
+        .all()
+    )
+    return [
+        {
+            "name": row.name,
+            "confirmed": True,
+            "claims": {k: v for k, v in (row.claims or {}).items() if not k.startswith("_")},
+        }
+        for row in rows
+    ]
+
+
 def generate_question(
     db: Session,
     user: User,
@@ -462,7 +646,15 @@ def generate_question(
     last_question: str = "",
     last_answer: str = "",
     probe_dimension: str = "",
+    probe: dict[str, Any] | None = None,
 ) -> tuple[InterviewTurn, InterviewQuestionAI]:
+    """Ask the next question.
+
+    ``probe`` (B3) is the decision the probing engine made about the answer just
+    received. When it is present the question is written by that decision (trigger,
+    claim, hypothetical disclosure) instead of the generic follow-up; when it is
+    absent every existing path behaves exactly as before.
+    """
     resume = db.get(Resume, interview.resume_id) if interview.resume_id else None
     projects = _project_names(resume)
     section = (
@@ -471,6 +663,7 @@ def generate_question(
         else _plan_section(interview, followup=followup)
     )
     dimension = str(section.get("dimension")) if section else None
+    profiles = _confirmed_project_profiles(db, interview, resume)
     candidates = _candidate_questions(db, interview, dimension=dimension)
     candidate_prompts = [q.prompt for q in candidates]
     asked = _asked_questions(db, interview)
@@ -493,9 +686,11 @@ def generate_question(
         ),
         "project_context": fence_untrusted(
             "PROJECT_CONTEXT",
-            _project_evidence(resume, section),
-            max_chars=1200,
+            _project_evidence(resume, section, profiles),
+            max_chars=2400,
         ),
+        # B2: the confirmed project this section must open on (empty = legacy).
+        "project_target": _target_project(profiles, section),
         "question_bank": "\n".join(f"- {q}" for q in candidate_prompts) or "- (no candidates)",
         "asked": "\n".join(dict.fromkeys(f"- {q[:160]}" for q in asked[-9:])) or "- none",
         "asked_all": [q[:160] for q in asked],
@@ -525,15 +720,33 @@ def generate_question(
                 "section_goal": str(section.get("goal", "")),
                 "question_number": str(_questions_in_section(interview, section)),
                 "project_block": fence_untrusted(
-                    "PROJECT_EVIDENCE", _project_evidence(resume, section), max_chars=1600
+                    "PROJECT_EVIDENCE",
+                    _project_evidence(resume, section, profiles),
+                    max_chars=2400,
                 ),
             }
         )
     if interview.current_round == Round.PROJECT.value and not followup:
         variables["vehicle_hint"] = _pick_probe(getattr(interview, "_probe_mode", None), projects)
+    adaptive_probe = bool(probe) and followup
+    if adaptive_probe:
+        variables.update(_probe_variables(db, interview, probe or {}, profiles, section))
     llm = LLMClient(db, user, feature="interview_question")
-    prompt_id = "interview_followup" if followup else "interview_question"
-    ai, meta = llm.structured(prompt_id, variables, InterviewQuestionAI, retries=1)
+    prompt_id = _prompt_for(
+        followup=followup, section=section, profiles=profiles, adaptive=adaptive_probe
+    )
+    if adaptive_probe:
+        ai, meta = _generate_probe(
+            db,
+            user,
+            llm,
+            probe or {},
+            variables,
+            section=section,
+            followup=followup,
+        )
+    else:
+        ai, meta = llm.structured(prompt_id, variables, InterviewQuestionAI, retries=1)
 
     source_id: uuid.UUID | None = None
     for row in candidates:
@@ -547,17 +760,440 @@ def generate_question(
         content=ai.question,
         is_followup=followup,
         question_id=source_id,
+        dimension=dimension,
     )
     interview.model = meta.model
     interview.prompt_version = prompt_version(prompt_id)
     interview.current_question_started_at = datetime.now(UTC)
-    interview.tokens_used = (interview.tokens_used or 0) + meta.total_tokens
+    interview.tokens_used = (interview.tokens_used or 0) + int(getattr(meta, "total_tokens", 0))
     # A hard token cap must never throw away a completed interview; the client
     # caps turns per round, so this only logs an over-budget session.
     if interview.tokens_used > settings.interview_max_tokens:
         logger.warning("interview_over_token_budget interview=%s", interview.id)
     db.flush()
     return turn, ai
+
+
+# --- B3: adaptive probing ----------------------------------------------------
+
+
+def _probing_enabled() -> bool:
+    from app.core.flags import is_enabled
+
+    return is_enabled("INTERVIEW_PROBING_ENABLED")
+
+
+def _probe_variables(
+    db: Session,
+    interview: Interview,
+    probe: dict[str, Any],
+    profiles: list[dict[str, Any]],
+    section: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Variables the ``interview_probe`` prompt needs.
+
+    Everything untrusted goes through :func:`fence_untrusted`: the candidate's answer,
+    the confirmed project evidence, and the claim the engine extracted from their own
+    words. The trigger, the reason and the hypothetical flag are engine output, so they
+    are rendered as plain values.
+    """
+    return {
+        "trigger": str(probe.get("trigger") or "technical_depth"),
+        "probe_reason": str(probe.get("reason") or "")[:300],
+        "probe_index": int(getattr(interview, "followups_asked", 0) or 0),
+        "claim": fence_untrusted("PROBE_CLAIM", str(probe.get("claim") or "none"), max_chars=400),
+        "hypothetical": "true" if probe.get("hypothetical") else "false",
+        "asked_in_round_block": fence_untrusted(
+            "ASKED_QUESTIONS",
+            "\n".join(f"- {q[:160]}" for q in _asked_in_current_round(db, interview)) or "- none",
+            max_chars=1600,
+        ),
+        "project_block": fence_untrusted(
+            "PROJECT_EVIDENCE",
+            _project_evidence(
+                db.get(Resume, interview.resume_id) if interview.resume_id else None,
+                section,
+                profiles,
+            ),
+            max_chars=2400,
+        )
+    }
+
+
+def _model_meta_placeholder() -> dict[str, Any]:
+    """Usage shape for a probe written by the deterministic repair path."""
+    return {"model": "deterministic", "total_tokens": 0}
+
+
+def _generate_probe(
+    db: Session,
+    user: User,
+    llm: LLMClient,
+    probe: dict[str, Any],
+    variables: dict[str, Any],
+    *,
+    section: dict[str, Any] | None,
+    followup: bool,
+) -> tuple[InterviewQuestionAI, Any]:
+    """Write the probe, repair it deterministically if it cannot be used.
+
+    Three failure modes are handled, and none of them may break the interview:
+
+    * the model output fails schema validation (after the client's retry) - repaired;
+    * the model repeats a question already asked - repaired;
+    * the provider is unavailable - repaired.
+
+    A repaired probe is the deterministic one, still addressed at the decided trigger,
+    and it is recorded as a fallback so the audit trail shows the model did not write
+    it. The alternative (ending the interview mid-answer) would punish the candidate for
+    an infrastructure failure.
+    """
+    _ = (db, followup)
+    meta: Any = _model_meta_placeholder()
+    repair_reason = ""
+    asked_all = [str(q) for q in variables.get("asked_all") or [] if str(q).strip()]
+    try:
+        parsed, meta = llm.structured(
+            "interview_probe", variables, ProbeQuestionAI, retries=1, task="interview_probe"
+        )
+        question = parsed.question
+        hypothetical = bool(parsed.hypothetical or probe.get("hypothetical"))
+        intent = parsed.intent
+        difficulty = parsed.difficulty
+        fallback = False
+        # A model-written probe that repeats an earlier question is repaired with the
+        # same distinct angle rather than asked again.
+        if probing.is_repetition(question, asked_all):
+            question = probing.deterministic_probe(
+                probing.ProbeDecision(
+                    probe=True,
+                    trigger=str(probe.get("trigger") or "technical_depth"),
+                    reason=str(probe.get("reason") or ""),
+                    claim=str(probe.get("claim") or ""),
+                    hypothetical=bool(probe.get("hypothetical")),
+                ),
+                dimension=str((section or {}).get("dimension") or ""),
+                section=section,
+                last_answer=str(variables.get("last_answer") or ""),
+                angle_index=int(variables.get("probe_index", 0) or 0),
+            )
+            fallback = True
+            repair_reason = "repeated_question"
+    except (AIOutputError, BudgetExceededError) as exc:
+        logger.warning(
+            "probe_generation_failed interview=%s trigger=%s error=%s",
+            user.id,
+            probe.get("trigger"),
+            type(exc).__name__,
+        )
+        repair_reason = type(exc).__name__
+        decision = probing.ProbeDecision(
+            probe=True,
+            trigger=str(probe.get("trigger") or "technical_depth"),
+            reason=str(probe.get("reason") or ""),
+            claim=str(probe.get("claim") or ""),
+            hypothetical=bool(probe.get("hypothetical")),
+        )
+        question = probing.deterministic_probe(
+            decision,
+            dimension=str((section or {}).get("dimension") or ""),
+            section=section,
+            last_answer=str(variables.get("last_answer") or ""),
+        )
+        hypothetical = bool(probe.get("hypothetical"))
+        intent = f"probe {probe.get('trigger')}"
+        difficulty = str(variables.get("depth", "medium"))
+        fallback = True
+
+    if probing.is_repetition(question, asked_all):
+        # The repaired probe repeated an earlier question too: take a fresh angle.
+        question = probing.deterministic_probe(
+            probing.ProbeDecision(
+                probe=True,
+                trigger=str(probe.get("trigger") or "technical_depth"),
+                claim=str(probe.get("claim") or ""),
+                hypothetical=bool(probe.get("hypothetical")),
+                reason=str(probe.get("reason") or ""),
+            ),
+            dimension=str((section or {}).get("dimension") or ""),
+            section=section,
+            last_answer=str(variables.get("last_answer") or ""),
+            angle_index=int(variables.get("probe_index", 0) or 0) + 1,
+        )
+        repair_reason = repair_reason or "repeated_question"
+
+    if hypothetical and not _mentions_hypothetical(question):
+        question = f"Hypothetically, {question[:520]}"
+
+    ai = InterviewQuestionAI(
+        question=question,
+        intent=intent,
+        difficulty=difficulty,
+        source_question="",
+    )
+    probe["generation_fallback"] = fallback
+    probe["repair_reason"] = repair_reason
+    probe["hypothetical"] = hypothetical
+    return ai, meta
+
+
+def _mentions_hypothetical(question: str) -> bool:
+    lowered = question.lower()
+    return any(
+        marker in lowered
+        for marker in ("hypothetical", "imagine", "suppose", "pretend", "if you were")
+    )
+
+
+def assess_answer(
+    db: Session,
+    user: User,
+    interview: Interview,
+    *,
+    question: str,
+    answer: str,
+    section: dict[str, Any] | None,
+    profiles: list[dict[str, Any]],
+) -> probing.Assessment:
+    """Classify one answer through validated structured output, then reconcile it.
+
+    The model call is bounded: one attempt plus one retry, and any failure (provider,
+    schema, budget) yields :func:`probing.failed_assessment` rather than an exception.
+    A failed assessment never justifies a probe, so a broken provider can slow the
+    interview down but can never make it probe nonsense or retry in a loop.
+    """
+    from app.services.interview_planner import DIMENSIONS
+
+    dimension = str((section or {}).get("dimension") or "")
+    earlier = [
+        t.content
+        for t in db.query(InterviewTurn)
+        .filter(
+            InterviewTurn.interview_id == interview.id,
+            InterviewTurn.speaker == Speaker.CANDIDATE.value,
+        )
+        .order_by(InterviewTurn.idx.asc())
+        .all()
+    ]
+    variables = {
+        "role": interview.role,
+        "round": interview.current_round,
+        "dimension": dimension or "general",
+        "dimension_goal": DIMENSIONS.get(dimension, "general interview depth"),
+        "previous_question_block": fence_untrusted(
+            "PREVIOUS_QUESTION", question, max_chars=800
+        ),
+        "previous_answer_block": fence_untrusted("CANDIDATE_ANSWER", answer, max_chars=3000),
+        "earlier_turns": fence_untrusted(
+            "EARLIER_ANSWERS",
+            "\n".join(a[:300] for a in earlier[-4:]) or "none",
+            max_chars=1600,
+        ),
+        "project_block": fence_untrusted(
+            "PROJECT_EVIDENCE",
+            _project_evidence(db.get(Resume, interview.resume_id), section, profiles),
+            max_chars=2400,
+        ),
+        # Engine-side hint only; the prompt never asks the model to invent a scenario.
+        "hypothetical": not profiles and dimension.startswith("project_"),
+    }
+    llm = LLMClient(db, user, feature="interview_probe")
+    try:
+        parsed, _meta = llm.structured(
+            "answer_assessment", variables, AnswerAssessmentAI, retries=1, task="answer_assessment"
+        )
+    except (AIOutputError, BudgetExceededError) as exc:
+        return probing.failed_assessment(type(exc).__name__)
+    return probing.reconcile(parsed, answer, profiles)
+
+
+def _thread_depth(db: Session, interview: Interview) -> int:
+    """How many follow-ups in a row precede the latest answer."""
+    turns = (
+        db.query(InterviewTurn)
+        .filter(
+            InterviewTurn.interview_id == interview.id,
+            InterviewTurn.speaker == Speaker.INTERVIEWER.value,
+        )
+        .order_by(InterviewTurn.idx.desc())
+        .limit(8)
+        .all()
+    )
+    return sum(1 for turn in turns if turn.is_followup)
+
+
+def _legacy_followup_allowed(
+    db: Session, interview: Interview, *, answered_direct: bool, word_count: int
+) -> bool:
+    """The pre-B3 gate, unchanged: a planned section or the project round, budget left,
+    and (project round only) an answer shorter than 150 words."""
+    section = _plan_section(interview, followup=False) if answered_direct else None
+    return bool(
+        answered_direct
+        and (section is not None or interview.current_round == Round.PROJECT.value)
+        and _probe_budget_left(db, interview, section) > 0
+        and (section is not None or word_count < 150)
+    )
+
+
+def _probe_or_legacy(
+    db: Session,
+    user: User,
+    interview: Interview,
+    *,
+    answer: str,
+    last_question: InterviewTurn | None,
+    answered_section: dict[str, Any] | None,
+    answered_direct: bool,
+    legacy_followup: bool,
+    word_count: int,
+) -> tuple[bool, dict[str, Any] | None]:
+    """Decide, under B3, whether the next turn is a probe; audit either way.
+
+    The assessment is recorded on the *answer* turn even when no probe follows: a
+    silent decision is still a decision, and the student's feedback (B4) and any
+    review must be able to see that the interviewer considered a probe and why it
+    did not ask one.
+
+    Budget is never spent by this function. It only reports what the engine decided;
+    ``submit_answer`` spends the budget when it actually generates the probe.
+    """
+    dimension = str((answered_section or {}).get("dimension") or "")
+    answer_turn = (
+        db.query(InterviewTurn)
+        .filter(
+            InterviewTurn.interview_id == interview.id,
+            InterviewTurn.speaker == Speaker.CANDIDATE.value,
+        )
+        .order_by(InterviewTurn.idx.desc())
+        .first()
+    )
+    if answer_turn is not None:
+        answer_turn.dimension = dimension or None
+
+    if last_question is None:
+        return legacy_followup, None
+
+    profiles = _confirmed_project_profiles(
+        db, interview, db.get(Resume, interview.resume_id) if interview.resume_id else None
+    )
+    facts = probing.InterviewFacts(
+        round=interview.current_round,
+        dimension=dimension,
+        section=answered_section,
+        budget_left=_probe_budget_left(db, interview, answered_section),
+        answered_direct=answered_direct,
+        thread_depth=_thread_depth(db, interview),
+        confirmed_profiles=profiles,
+        asked_questions=_asked_questions(db, interview),
+        adaptive=True,
+    )
+
+    if len(answer.strip()) < probing.MIN_ANSWER_CHARS:
+        # Nothing to assess: a two-word answer is not evidence of anything, and asking
+        # a model to classify it would spend budget to learn nothing.
+        decision = probing.ProbeDecision(probe=False, declined_because="answer_too_short")
+        assessment = probing.Assessment(
+            classifications=(),
+            trigger="none",
+            claim="",
+            claim_status="unknown",
+            technology="",
+            evidence_ref="",
+            reason="answer too short to assess",
+            hypothetical=False,
+            degraded=True,
+        )
+    elif not answered_direct or last_question.is_followup:
+        # A probe may never probe a probe, and an answer that is answering a follow-up
+        # is not a direct answer. No model call is spent on it.
+        assessment = probing.failed_assessment("probing_a_probe")
+        decision = probing.ProbeDecision(probe=False, declined_because="probing_a_probe")
+    elif facts.budget_left <= 0:
+        # Cheap pre-check: an exhausted budget must not spend extra AI calls, and the
+        # entry is still recorded so the audit trail shows why the interviewer moved on.
+        assessment = probing.failed_assessment("budget_exhausted")
+        decision = probing.ProbeDecision(probe=False, declined_because="budget_exhausted")
+    else:
+        assessment = assess_answer(
+            db,
+            user,
+            interview,
+            question=last_question.content,
+            answer=answer,
+            section=answered_section,
+            profiles=profiles,
+        )
+        decision = probing.decide(facts, assessment)
+
+    payload: dict[str, Any] = {
+        "decision": "probe" if decision.probe else "declined",
+        "trigger": decision.trigger,
+        "reason": decision.reason,
+        "claim": decision.claim,
+        "hypothetical": decision.hypothetical,
+        "declined_because": decision.declined_because,
+        "dimension": dimension,
+        "budget_left_before": facts.budget_left,
+        "assessment": probing.as_dict(assessment),
+    }
+    if answer_turn is not None:
+        answer_turn.assessment = payload
+
+    if decision.probe:
+        # A *decided* probe overrides the legacy length gate; that is the whole point
+        # of B3. A substantive answer the engine has nothing to say about keeps the
+        # legacy decision (below), so an adaptive interview never asks *fewer*
+        # worthwhile follow-ups than the length gate did.
+        return True, payload
+    return legacy_followup, payload
+
+
+def _record_probe(
+    probe: dict[str, Any],
+    *,
+    interview: Interview,
+    question: InterviewTurn,
+    trigger_turn: InterviewTurn,
+) -> None:
+    """Persist ``interviews.followup_depth`` and ``interviews.followup_plan``.
+
+    The follow-up plan is the engine's record of the open thread: which answer it
+    investigated, on which dimension, with which trigger, which claim, and which turns
+    belong to it. It survives a reconnect, so a resumed interview can see that it
+    already probed this answer instead of asking again.
+    """
+    previous = getattr(interview, "followup_plan", None) or {}
+    thread: list[str] = []
+    if isinstance(previous, dict):
+        thread = [str(t) for t in previous.get("thread_turn_ids") or []]
+        if previous.get("trigger_turn_id") and str(previous["trigger_turn_id"]) in thread:
+            # Same thread, extended.
+            thread = thread[: thread.index(str(previous["trigger_turn_id"])) + 1]
+    thread.extend([str(trigger_turn.id), str(question.id)])
+    interview.followup_depth = max(1, len(thread) // 2)
+    interview.followup_plan = probing.thread_plan(
+        dimension=str(probe.get("dimension") or ""),
+        decision=probing.ProbeDecision(
+            probe=True,
+            trigger=str(probe.get("trigger") or "technical_depth"),
+            reason=str(probe.get("reason") or ""),
+            claim=str(probe.get("claim") or ""),
+            hypothetical=bool(probe.get("hypothetical")),
+        ),
+        trigger_turn_id=str(trigger_turn.id),
+        thread_turn_ids=thread[-8:],
+        depth=interview.followup_depth,
+    )
+    probe["followup_depth"] = interview.followup_depth
+    # The answer turn's assessment now names the question it produced, so the audit
+    # trail links decision -> probe without a second table.
+    if isinstance(trigger_turn.assessment, dict):
+        trigger_turn.assessment = {
+            **trigger_turn.assessment,
+            "question_turn_id": str(question.id),
+            "probed_question": question.content[:400],
+        }
 
 
 def start_interview(db: Session, user: User, interview: Interview) -> InterviewTurn:
@@ -616,12 +1252,23 @@ def submit_answer(
     # With a plan, the section's own probe budget decides whether a probe is
     # allowed in *any* round; without a plan the legacy project-round/word-count
     # gate is unchanged.
-    wants_followup = (
-        answered_direct
-        and (answered_section is not None or interview.current_round == Round.PROJECT.value)
-        and _probe_budget_left(db, interview, answered_section) > 0
-        and (answered_section is not None or word_count < 150)
+    wants_followup = _legacy_followup_allowed(
+        db, interview, answered_direct=answered_direct, word_count=word_count
     )
+    adaptive = _probing_enabled()
+    probe: dict[str, Any] | None = None
+    if adaptive:
+        wants_followup, probe = _probe_or_legacy(
+            db,
+            user,
+            interview,
+            answer=answer,
+            last_question=last_question,
+            answered_section=answered_section,
+            answered_direct=answered_direct,
+            legacy_followup=wants_followup,
+            word_count=word_count,
+        )
     if wants_followup and last_question is not None:
         question, _ = generate_question(
             db,
@@ -633,14 +1280,25 @@ def submit_answer(
             probe_dimension=(
                 str(answered_section.get("dimension", "")) if answered_section else ""
             ),
+            probe=probe,
         )
         interview.followups_asked += 1
         # A direct question's slot is already spent; answering the probe does not
         # spend another, so the next direct question is the next section rather
         # than a repeat of the section just probed.
         interview.current_index += 1
+        if probe is not None:
+            _record_probe(
+                probe, interview=interview, question=question, trigger_turn=turn
+            )
+            step.probe = probe
         step.question = question
         return step
+
+    if probe is not None:
+        # The engine looked at the answer and decided silence was correct (or could
+        # not assess it). Record that decision on the answer turn for the audit trail.
+        step.probe = probe
 
     # A direct question consumes its slot.
     if answered_direct:
