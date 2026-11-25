@@ -28,8 +28,9 @@ import { useAuthStore } from "@/lib/auth-store";
 import { useFlag } from "@/lib/flags";
 import { DIMENSION_LABELS, type PlanDimension } from "@/lib/interview-plan";
 import { VoiceRecorder } from "@/components/phase2/voice-recorder";
+import { ProbeNotice } from "@/components/interview/probe-notice";
 import { useRequireAuth } from "@/hooks/use-session";
-import type { InterviewDetail, Rubric } from "@/lib/types";
+import type { InterviewDetail, ProbeIntent, Rubric } from "@/lib/types";
 import { cn, formatDuration, roundLabel } from "@/lib/utils";
 
 interface ChatTurn {
@@ -37,6 +38,9 @@ interface ChatTurn {
   content: string;
   round: string;
   followup?: boolean;
+  /** B3: why this follow-up was asked. Absent on direct questions and when the
+   * probing flag is off, so the room renders exactly as before in that case. */
+  probe?: ProbeIntent;
 }
 
 interface ScoreResult {
@@ -45,6 +49,22 @@ interface ScoreResult {
 }
 
 const ROUNDS = ["project", "technical", "hr"] as const;
+
+/**
+ * Read the optional B3 probe intent off a WebSocket frame.
+ *
+ * The socket payload is untrusted and may be missing, malformed or from an older
+ * server, so every field is type-checked and the whole thing degrades to `undefined`.
+ * Returning `undefined` is what keeps a pre-B3 server rendering the room unchanged.
+ */
+function parseProbeIntent(value: unknown): ProbeIntent | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const raw = value as Record<string, unknown>;
+  const reason = typeof raw.reason === "string" ? raw.reason.trim() : "";
+  const trigger = typeof raw.trigger === "string" ? raw.trigger : "";
+  if (!reason && !trigger) return undefined;
+  return { trigger, reason, hypothetical: raw.hypothetical === true };
+}
 
 function socketUrl(id: string, token: string): string {
   const base = WS_URL.startsWith("/")
@@ -184,6 +204,7 @@ export default function InterviewRoomPage() {
         setCurrentRound(round);
         setIsSending(false);
         setFinished(false);
+        const probe = parseProbeIntent(message.probe);
         setChat((current) => {
           const last = current[current.length - 1];
           if (last && last.speaker === "interviewer" && last.content === text) return current;
@@ -194,6 +215,7 @@ export default function InterviewRoomPage() {
               content: text,
               round,
               followup: Boolean(message.is_followup),
+              probe,
             },
           ];
         });
@@ -454,13 +476,14 @@ export default function InterviewRoomPage() {
                       {turn.speaker === "interviewer" ? (
                         <>
                           <Mic className="size-3" />{" "}
-                          {turn.followup ? "Follow-up" : roundLabel(turn.round)}
+                          {turn.followup ? t("followUp") : roundLabel(turn.round)}
                         </>
                       ) : (
                         "You"
                       )}
                     </div>
                     {turn.content}
+                    {turn.speaker === "interviewer" ? <ProbeNotice probe={turn.probe} /> : null}
                   </div>
                 </div>
               ),

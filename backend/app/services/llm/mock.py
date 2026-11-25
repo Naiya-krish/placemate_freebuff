@@ -9,6 +9,8 @@ from typing import Any
 
 from app.core.config import settings
 from app.services.llm.base import LLMMessage, LLMResult
+from app.services.probing import PROBE_ANGLES
+from app.services.probing import is_repetition as probing_repeat
 
 SKILLS = [
     "Python",
@@ -541,10 +543,14 @@ def _mock_followup(variables: dict[str, Any]) -> dict[str, Any]:
             "Who else was affected by that decision, and how did you agree on it?",
         ]
     # A mock interview must never repeat a question; pick the first unseen variant.
-    # If every variant was already used, extend rather than repeat verbatim.
+    # If every variant was already used, vary by position - a constant fallback string
+    # repeated itself from the fifth follow-up onwards (defect found by browser QA).
     question = next((q for q in options if not seen(q)), None)
     if question is None:
-        question = f"One more angle: {options[-1].rstrip(' ?')} — concretely, this time?"
+        from app.services.probing import angle_for
+
+        used = len(asked_prefixes)
+        question = f"On {topic}, point {used + 1}: {angle_for(used)}"
     return {
         "question": question[:400],
         "intent": "probe ownership and evidence",
@@ -853,6 +859,8 @@ def _mock_assessment(variables: dict[str, Any]) -> dict[str, Any]:
 
 def _mock_probe(variables: dict[str, Any]) -> dict[str, Any]:
     """Deterministic probe for a decided trigger (B3)."""
+    from app.services.probing import short_quote
+
     trigger = str(variables.get("trigger", "technical_depth") or "technical_depth")
     answer = str(variables.get("last_answer", "") or "").strip()
     claim = str(variables.get("claim", "") or "").strip()
@@ -863,6 +871,14 @@ def _mock_probe(variables: dict[str, Any]) -> dict[str, Any]:
         if str(q).strip()
     }
     snippet = " ".join(answer.split()[:9]).rstrip(" ,.;")
+
+    # Braces in untrusted text are neutralised before templating: a claim containing
+    # ``{"trigger": ...}`` or ``{user}`` must never be interpreted by ``str.format``.
+    def literal(text: str) -> str:
+        return text.replace("{", "(").replace("}", ")")
+
+    snippet = literal(snippet)
+    claim_text = literal(claim[:40])
     # The opening of every probe references the candidate's own words, which keeps one
     # answer's probe from ever being a verbatim repeat of another's. The *facet* comes
     # from the engine's distinct angle list, so one consistent candidate cannot be asked
@@ -871,38 +887,68 @@ def _mock_probe(variables: dict[str, Any]) -> dict[str, Any]:
 
     probe_index = int(variables.get("probe_index", 0) or 0)
     angle = angle_for(probe_index)
+    quoted = f'"{snippet}..."'
     openings = {
         "metric_credibility": (
-            f"You quoted {claim[:40] or 'that number'} - how did you measure it? "
+            # Quote the candidate ("You said \"...\". How did you...") rather than
+            # dropping an ungrammatical sentence after "You quoted".
+            f"You said {short_quote(claim or snippet)} - how did you measure that? "
         ),
-        "technical_depth": f"You said “{snippet}…”. Walk me through the actual mechanism. ",
+        "technical_depth": f"You said {quoted} - walk me through the actual mechanism. ",
         "unverified_technology": (
-            f"You mentioned {claim or 'that technology'} - what exactly did you use it for? "
+            f"You mentioned {claim_text or 'that technology'} - what exactly did you use it for? "
         ),
         "internal_consistency": "That differs from what you said earlier in this interview. ",
         "off_topic": "Let's come back to the question that was asked. ",
-        "shallow": f"You said “{snippet}…”. ",
+        "shallow": f"You said {quoted} - ",
     }
     opening = openings.get(trigger, openings["technical_depth"])
-    question = f"{opening}{angle}"
-    if question.strip().lower()[:60] in asked:
-        # The angle was already used earlier in this interview: take the next unused one.
-        for extra in range(1, 9):
-            alternative = f"{opening}{angle_for(probe_index + extra)}"
-            if alternative.strip().lower()[:60] not in asked:
+    # Never repeat by *content*, even across different answers: a candidate who gives the
+    # same strong sentence twice must not be asked the same follow-up twice. The engine's
+    # own repeat check (``probing.is_repetition``) is reused instead of a prefix test.
+    asked_all = [str(q) for q in variables.get("asked_all") or [] if str(q).strip()]
+    seen = asked | {q.strip().lower()[:60] for q in asked_all}
+
+    def duplicated(text: str) -> bool:
+        return text.strip().lower()[:60] in seen or probing_repeat(text, asked_all)
+
+    first = f"{opening}{angle}"
+    if duplicated(first):
+        # Same opening words (a repeated answer) or the same facet: vary the *second*
+        # clause and the facet, so the two questions are not near-duplicates.
+        second = (
+            "Walk me through the actual mechanism, then",
+            "Two concrete details, please:",
+            "Concretely, with one example from the code:",
+        )[probe_index % 3]
+        for extra in range(1, len(PROBE_ANGLES) + 1):
+            alternative = f"{second} {angle_for(probe_index + extra)}"
+            if not duplicated(alternative):
                 question = alternative
                 break
-    if question.strip().lower()[:60] in asked:
+        else:
+            question = first
+    else:
+        question = first
+    if duplicated(question):
+        # Every facet is used (a very long interview): still ask about the same gap, but
+        # as a distinct review question rather than a verbatim repeat.
         question = (
-            f"Taking a different angle, probe {probe_index + 1}: what would a reviewer of your "
-            "work still want to know?"
+            f"Reviewing your work so far (point {probe_index + 1}): what would a reviewer "
+            "still want to know about that?"
         )
-    return {
+    if question.count("?") > 1:
+        # One question at a time: the opening is already a question, so drop the facet
+        # instead of appending a second (seen in the browser as "...how did you measure
+        # it? What would break first there...?").
+        question = question.split("?")[0].strip().rstrip(" ,;-") + "?"
+    response = {
         "question": question[:400],
         "intent": f"probe {trigger}",
         "difficulty": str(variables.get("depth", "medium")),
         "hypothetical": bool(variables.get("hypothetical", False)),
     }
+    return response
 
 
 def _mock_cards(variables: dict[str, Any]) -> dict[str, Any]:

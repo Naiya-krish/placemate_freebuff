@@ -731,6 +731,15 @@ def generate_question(
     adaptive_probe = bool(probe) and followup
     if adaptive_probe:
         variables.update(_probe_variables(db, interview, probe or {}, profiles, section))
+        if section is None:
+            # A probe on an interview with no plan (the legacy round map): the probe
+            # prompt still needs the dimension goal, so supply the dimension's default
+            # rather than letting prompt resolution fail. A probe must work without B1.
+            from app.services.interview_planner import DIMENSIONS
+
+            variables["dimension_goal"] = DIMENSIONS.get(
+                str(variables.get("dimension") or ""), "interview depth"
+            )
     llm = LLMClient(db, user, feature="interview_question")
     prompt_id = _prompt_for(
         followup=followup, section=section, profiles=profiles, adaptive=adaptive_probe
@@ -760,7 +769,10 @@ def generate_question(
         content=ai.question,
         is_followup=followup,
         question_id=source_id,
-        dimension=dimension,
+        # ``interview_turns.dimension`` is B3's column: only B3 writes it. With probing
+        # off the row stays exactly as it was before this slice, even though a B1 plan
+        # knows the dimension - flag-off must be byte-identical, not merely equivalent.
+        dimension=dimension if adaptive_probe else None,
     )
     interview.model = meta.model
     interview.prompt_version = prompt_version(prompt_id)
@@ -801,8 +813,14 @@ def _probe_variables(
         "trigger": str(probe.get("trigger") or "technical_depth"),
         "probe_reason": str(probe.get("reason") or "")[:300],
         "probe_index": int(getattr(interview, "followups_asked", 0) or 0),
-        "claim": fence_untrusted("PROBE_CLAIM", str(probe.get("claim") or "none"), max_chars=400),
-        "hypothetical": "true" if probe.get("hypothetical") else "false",
+        "dimension": str(probe.get("dimension") or (section or {}).get("dimension") or ""),
+        # The claim is untrusted text, but it is *data for the prompt*, not something the
+        # provider parses: the prompt already sits inside the untrusted guard and every
+        # field is length-capped. Wrapping it in ``fence_untrusted`` here leaked the
+        # fence markers into the question the student read (found in the browser).
+        "claim": " ".join(str(probe.get("claim") or "none").split())[:400],
+        # A real boolean for the providers; the prompt states the rule in words.
+        "hypothetical": bool(probe.get("hypothetical")),
         "asked_in_round_block": fence_untrusted(
             "ASKED_QUESTIONS",
             "\n".join(f"- {q[:160]}" for q in _asked_in_current_round(db, interview)) or "- none",
@@ -816,7 +834,7 @@ def _probe_variables(
                 profiles,
             ),
             max_chars=2400,
-        )
+        ),
     }
 
 
@@ -921,9 +939,20 @@ def _generate_probe(
             angle_index=int(variables.get("probe_index", 0) or 0) + 1,
         )
         repair_reason = repair_reason or "repeated_question"
+        if probing.is_repetition(question, asked_all):
+            # Every angle is used: still probe the same gap, as a distinct review question.
+            question = (
+                "Reviewing your answers so far: what would a reviewer still want to know "
+                "about that?"
+            )
 
     if hypothetical and not _mentions_hypothetical(question):
         question = f"Hypothetically, {question[:520]}"
+
+    # Enforce "one question at a time" for *any* probe, model-written or repaired:
+    # a provider that returns two questions must not reach the candidate that way.
+    if question.count("?") > 1:
+        question = question.split("?")[0].strip().rstrip(" ,;-") + "?"
 
     ai = InterviewQuestionAI(
         question=question,
@@ -980,9 +1009,11 @@ def assess_answer(
         "round": interview.current_round,
         "dimension": dimension or "general",
         "dimension_goal": DIMENSIONS.get(dimension, "general interview depth"),
-        "previous_question_block": fence_untrusted(
-            "PREVIOUS_QUESTION", question, max_chars=800
-        ),
+        # ``last_answer`` is the classifier's own view of the answer; the fenced block is
+        # the prompt's. Both carry the same text, so the prompt contract and the mock
+        # provider agree (browser QA found the mock reading an empty ``last_answer``).
+        "last_answer": sanitize_text(answer, max_chars=3000),
+        "previous_question_block": fence_untrusted("PREVIOUS_QUESTION", question, max_chars=800),
         "previous_answer_block": fence_untrusted("CANDIDATE_ANSWER", answer, max_chars=3000),
         "earlier_turns": fence_untrusted(
             "EARLIER_ANSWERS",
@@ -994,7 +1025,8 @@ def assess_answer(
             _project_evidence(db.get(Resume, interview.resume_id), section, profiles),
             max_chars=2400,
         ),
-        # Engine-side hint only; the prompt never asks the model to invent a scenario.
+        # A real boolean, never the string "false": a string is truthy, which would mark
+        # every probe as hypothetical (found by browser QA on the running app).
         "hypothetical": not profiles and dimension.startswith("project_"),
     }
     llm = LLMClient(db, user, feature="interview_probe")
@@ -1288,9 +1320,7 @@ def submit_answer(
         # than a repeat of the section just probed.
         interview.current_index += 1
         if probe is not None:
-            _record_probe(
-                probe, interview=interview, question=question, trigger_turn=turn
-            )
+            _record_probe(probe, interview=interview, question=question, trigger_turn=turn)
             step.probe = probe
         step.question = question
         return step

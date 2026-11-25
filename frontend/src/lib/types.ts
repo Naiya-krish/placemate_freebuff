@@ -199,6 +199,16 @@ export interface InterviewPlanSection {
 
 export type InterviewFocus = "mixed" | "project" | "technical" | "system_design";
 
+/**
+ * Why the interviewer asked a follow-up (B3). Present only on probe turns, and only
+ * while INTERVIEW_PROBING_ENABLED is on. Never carries a score.
+ */
+export interface ProbeIntent {
+  trigger: string;
+  reason: string;
+  hypothetical: boolean;
+}
+
 export interface InterviewTurn {
   id: string;
   idx: number;

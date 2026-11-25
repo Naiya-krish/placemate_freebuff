@@ -81,13 +81,23 @@ MIN_ANSWER_CHARS = 12
 # Numbers that are external measurements worth probing, as opposed to part of
 # ordinary technical phrasing ("HTTP/2", "O(log n)", "100% test coverage").
 _PERCENT_RE = re.compile(r"\b\d+(?:\.\d+)?\s?%")
+# A scale quantity with a real unit. ``x``/``times`` are deliberately NOT units here:
+# a multiplier is almost always the interviewer's framing ("10x traffic"), not a
+# measurement of the candidate's own work. They are handled separately below.
 _SCALE_RE = re.compile(
-    r"\b\d[\d,]*(?:\.\d+)?\s?(?:ms|s|sec|secs|seconds|m|min|mins|minutes|h|hrs|hours|"
-    r"kb|mb|gb|tb|users|customers|requests|req/s|rps|qps|rows|records|x|times|k|m)\b",
+    r"\b\d[\d,]*(?:\.\d+)?\s?(?:ms|s|sec|secs|seconds|mins?|minutes|hrs?|hours|"
+    r"kb|mb|gb|tb|users|customers|requests|req/s|rps|qps|rows|records|lines)\b",
     re.IGNORECASE,
 )
-_COUNT_RE = re.compile(r"\b\d{2,}(?:[.,]\d{3})*\b")
-_INVERSE_QUESTION_RE = re.compile(r"\byou (?:said|mentioned) (?:that )?\d", re.IGNORECASE)
+_MULTIPLIER_RE = re.compile(r"(?<![\w.,])\d[\d,]*(?:\.\d+)?\s?(?:x|times)\b", re.IGNORECASE)
+# A bare count must not be the tail of a larger token: ``10x`` is not the number 0.
+_COUNT_RE = re.compile(r"(?<![\w.,])\d{2,}(?:[.,]\d{3})*(?![\w%.])")
+# The interviewer's own framing ("you said 10x", "you mentioned 38%") is not the
+# candidate's measurement. Strip the whole phrase, number and unit included.
+_INVERSE_QUESTION_RE = re.compile(
+    r"\byou (?:said|mentioned|quoted|noted)\b[^.!?,;]*?\b\d[\d,.]*\s?(?:%|x|times)?",
+    re.IGNORECASE,
+)
 _PLACEHOLDER_RE = re.compile(r"(\{[a-z_]+\}|\[[a-z_ ]+\])", re.IGNORECASE)
 _MARKUP_RE = re.compile(r"<[^>]+>")
 
@@ -167,6 +177,29 @@ def angle_for(index: int) -> str:
     return PROBE_ANGLES[max(0, index) % len(PROBE_ANGLES)]
 
 
+def short_quote(text: str, limit: int = 60) -> str:
+    """A short, grammatical quotation of the candidate's own words.
+
+    Truncates on a **word boundary** and adds an ellipsis, because a mid-word cut
+    ("the hot endpoin") reads as a glitch to the student rather than as a quote. Always
+    returns quoted text so a probe can say "You said \"...\"" without inventing grammar.
+    """
+    words = (text or "").split()
+    if not words:
+        return ""
+    kept: list[str] = []
+    length = 0
+    for word in words:
+        if kept and length + len(word) + 1 > limit:
+            break
+        kept.append(word)
+        length += len(word) + 1
+    body = " ".join(kept).rstrip(" ,.;:")
+    if len(kept) < len(words):
+        body += "..."
+    return f'"{body}"'
+
+
 # --- deterministic helpers ---------------------------------------------------
 
 
@@ -183,17 +216,23 @@ def external_numbers(text: str) -> list[str]:
     """
     cleaned = _INVERSE_QUESTION_RE.sub(" ", text or "")
     found: list[str] = []
-    for pattern in (_PERCENT_RE, _SCALE_RE, _COUNT_RE):
+    for pattern in (_PERCENT_RE, _SCALE_RE, _MULTIPLIER_RE, _COUNT_RE):
         found.extend(match.group(0).strip() for match in pattern.finditer(cleaned))
-    # Years and bare standards (HTTP/2, IPv4) are not measurements.
+    # Drop a bare count that duplicates part of a quantity already found
+    # (``10,000 users`` already tells us the answer quantified something).
+    units_present = bool(_SCALE_RE.search(cleaned) or _MULTIPLIER_RE.search(cleaned))
     out: list[str] = []
     for item in found:
-        bare = item.replace(",", "").rstrip("%").strip()
-        if bare.isdigit() and 1900 <= int(bare) <= 2100:
-            continue
-        if bare.isdigit() and len(bare) < 2:
-            continue
-        if item not in out:
+        bare = item.rstrip("%").strip()
+        # Years and bare standards (HTTP/2, IPv4) are not measurements.
+        if bare.isdigit():
+            if 1900 <= int(bare) <= 2100:
+                continue
+            if units_present and not _PERCENT_RE.fullmatch(item):
+                continue
+        # Strip a trailing unit before de-duplicating (``420ms`` and ``420``).
+        core = re.split(r"[a-zA-Z]", item, maxsplit=1)[0].strip() or item
+        if core not in {re.split(r"[a-zA-Z]", kept, maxsplit=1)[0].strip() for kept in out}:
             out.append(item)
     return out
 
@@ -286,6 +325,20 @@ def reconcile(assessment: Any, answer: str, profiles: list[dict[str, Any]]) -> A
         classifications = ["shallow"] if _is_vague(answer) else ["claim_present"]
         degraded = True
 
+    # A contradiction is the strongest possible reason to ask a follow-up, so it wins
+    # over a depth probe - whether the model said so through a classification or only
+    # through ``claim_status: contradicted``. Relying on the classification alone
+    # silently downgraded correctness questions to depth questions (defect found by
+    # ``test_contradiction_outranks_every_other_trigger``).
+    if ("contradicted_claim" in classifications or claim_status == "contradicted") and trigger in {
+        "none",
+        "technical_depth",
+        "metric_credibility",
+        "unverified_technology",
+        "shallow",
+    }:
+        trigger = "internal_consistency"
+
     if trigger == "none":
         trigger = _default_trigger(classifications, claim_status, answer)
     if trigger not in TRIGGERS:
@@ -308,9 +361,7 @@ def reconcile(assessment: Any, answer: str, profiles: list[dict[str, Any]]) -> A
     )
 
 
-def _default_trigger(
-    classifications: list[str], claim_status: str, answer: str
-) -> str:
+def _default_trigger(classifications: list[str], claim_status: str, answer: str) -> str:
     """Pick the single best trigger from the classifications when the model said none."""
     candidates: list[str] = []
     if "contradicted_claim" in classifications or claim_status == "contradicted":
@@ -525,9 +576,6 @@ def _primary_classification(assessment: Assessment) -> str:
         }:
             return name
     return ""
-
-
-
 
 
 def thread_plan(

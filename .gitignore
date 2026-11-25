@@ -61,6 +61,4 @@ AGENTS.md
 CLAUDE.md 
 B2_RESUME_HANDOFF.md
 docs/
-*.md
-!phases
-!README.md
+
