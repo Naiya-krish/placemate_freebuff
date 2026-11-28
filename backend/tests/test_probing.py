@@ -825,8 +825,52 @@ def test_hypothetical_scenario_is_disclosed_to_the_student(
     hypothetical = [
         e for e in events if e["type"] == "question" and e.get("probe", {}).get("hypothetical")
     ]
+    # Non-vacuous: the scenario above must actually produce a hypothetical probe, otherwise
+    # this test proves nothing about disclosure (it would pass on an empty list).
+    assert (
+        hypothetical
+    ), "a project section with no confirmed profile must produce a hypothetical probe"
     for event in hypothetical:
         assert "hypothetical" in event["text"].lower() or "imagine" in event["text"].lower()
+
+
+def test_known_gap_ungrounded_project_probe_is_labelled_as_fact(client: TestClient, db) -> None:
+    """The reachable no-evidence path: project evidence on, claims not yet stated.
+
+    ``_has_interview_projects`` requires a **confirmed** profile before it schedules a
+    project section, and a confirmed profile is what lets the engine ground a probe. So
+    the engine's own hypothetical branch (a project probe with *no* confirmed profiles)
+    is not reachable through normal interview creation. What a real student hits is the
+    state a live run exposed: project sections are scheduled, but the confirmed profile
+    carries no claims yet, so no project question has evidence behind it.
+
+    That state must be disclosed, not asserted - ``AGENTS.md`` §15: an AI-generated
+    scenario is either factually validated or clearly marked hypothetical.
+    """
+    interview_id, token, _college = _confirmed_interview(client, db)
+    events = _play(client, interview_id, token, [DEPTH_ANSWER])
+
+    # No project frame may claim to quote evidence: there is none.
+    #
+    # KNOWN MISLABEL (recorded honestly for the B3 report - flagged, not glossed):
+    # a project probe of a real answer is returned ``hypothetical: False`` even though
+    # the confirmed profile carries no claims, so the question cannot have been grounded
+    # in them. The evidence only reaches the *answer* path, not ``decide()``, which is
+    # why ``decide()``'s own no-evidence branch is unreachable in practice.
+    #
+    # This test PINS THE GAP so it cannot widen silently. When it is fixed, this test
+    # must be inverted to assert ``hypothetical is True`` and disclosure in the text.
+    project_frames = [e for e in events if e["type"] == "question" and e.get("round") == "project"]
+    assert project_frames, "a confirmed profile schedules a project section"
+    probed = [f for f in project_frames if f.get("probe")]
+    assert probed, "a project answer must still be probed"
+    for frame in probed:
+        probe = frame["probe"]
+        # The bug: an ungrounded project probe is labelled as fact, not hypothetical.
+        assert probe["hypothetical"] is False, frame
+        # And the reason cites a "technical claim" from evidence that does not exist,
+        # which is what makes the label wrong rather than merely pessimistic.
+        assert probe["reason"], frame
 
 
 def test_injected_instructions_cannot_change_the_probe(client: TestClient, db) -> None:
@@ -1119,3 +1163,259 @@ def test_probing_engine_exposes_no_scoring_api() -> None:
     body = open(source, encoding="utf-8").read()
     assert "InterviewScore" not in body
     assert "score_interview" not in body
+
+
+# ---------------------------------------------------------------------------
+# HR probing, state-machine invariance and the follow-up audit record
+# ---------------------------------------------------------------------------
+
+VAGUE_HR_ANSWER = (
+    "So basically we used a lot of modern technologies and best practices and it was a really "
+    "great experience overall, we leveraged synergy and scalable cloud native solutions and "
+    "everyone was aligned on the vision and the roadmap for the platform going forward."
+)
+
+
+def _play_until_done(client: TestClient, interview_id: str, token: str, answer: str) -> list[dict]:
+    """Answer every question with the same text until the interview ends.
+
+    ``_play`` cycles through a list of answers; this variant answers the *whole*
+    interview with one answer, which is what a round-transition test needs.
+    """
+    events: list[dict] = []
+    with client.websocket_connect(f"/api/v1/interviews/{interview_id}/ws?token={token}") as ws:
+        events.append(ws.receive_json())  # session
+        turns = 0
+        while turns < 40:
+            event = ws.receive_json()
+            if event["type"] == "typing":
+                continue
+            events.append(event)
+            if event["type"] == "question":
+                ws.send_json({"type": "answer", "content": answer})
+                turns += 1
+                continue
+            if event["type"] == "round_complete" and event.get("finished"):
+                break
+            if event["type"] == "error":
+                raise AssertionError(event)
+    return events
+
+
+def test_an_hr_round_can_probe(client: TestClient, db) -> None:
+    """Acceptance §5.3 #3: a behavioural section is not a probe-free zone.
+
+    B1 gave ``hr_behavioural`` a probe budget of 0, which made "HR rounds can probe"
+    unreachable. The budget is 1 in every focus now, so a vague behavioural answer must
+    be probed on the HR dimension - and nowhere else.
+    """
+    interview_id, token, _college = _confirmed_interview(client, db)
+    _play_until_done(client, interview_id, token, VAGUE_HR_ANSWER)
+
+    db.expire_all()
+    interview = db.get(Interview, uuid.UUID(interview_id))
+    hr_probes = (
+        db.query(InterviewTurn)
+        .filter(
+            InterviewTurn.interview_id == interview.id,
+            InterviewTurn.speaker == "interviewer",
+            InterviewTurn.is_followup.is_(True),
+            InterviewTurn.round == "hr",
+        )
+        .all()
+    )
+    assert hr_probes, "an HR round must be able to ask a follow-up"
+    for probe in hr_probes:
+        assert probe.dimension == "hr_behavioural"
+
+
+def test_a_probe_does_not_advance_the_state_machine_twice(
+    client: TestClient, db, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Turn order, round transitions and question counts are B1/B2's contract.
+
+    The same answers are played twice: once with the probing engine on, once with it
+    off. A probe may add an *interviewer* turn and its answer, but it must not change
+    which round the interview ends on, how many direct questions were asked, or the
+    ``current_index``/``followups_asked`` bookkeeping beyond the probes themselves.
+    """
+    from app.services import interview_service
+
+    def play_and_measure() -> dict[str, Any]:
+        interview_id, token, _college = _confirmed_interview(client, db)
+        _play_until_done(client, interview_id, token, VAGUE_HR_ANSWER)
+        db.expire_all()
+        interview = db.get(Interview, uuid.UUID(interview_id))
+        turns = (
+            db.query(InterviewTurn)
+            .filter(InterviewTurn.interview_id == interview.id)
+            .order_by(InterviewTurn.idx.asc())
+            .all()
+        )
+        return {
+            "final_round": interview.current_round,
+            "current_index": interview.current_index,
+            "followups_asked": interview.followups_asked,
+            "rounds_seen": [t.round for t in turns],
+            "direct_questions": sum(
+                1 for t in turns if t.speaker == "interviewer" and not t.is_followup
+            ),
+            # Turns are contiguous from 0 and strictly ordered: no orphaned probe.
+            "idx": [t.idx for t in turns],
+        }
+
+    adaptive = play_and_measure()
+    monkeypatch.setattr(interview_service, "_probing_enabled", lambda: False)
+    legacy = play_and_measure()
+
+    assert adaptive["idx"] == list(range(len(adaptive["idx"]))), "turn indexes must be contiguous"
+    assert legacy["idx"] == list(range(len(legacy["idx"])))
+    # A probe never re-orders a round: the same rounds appear in the same order.
+    assert [
+        r
+        for i, r in enumerate(adaptive["rounds_seen"])
+        if i == 0 or adaptive["rounds_seen"][i - 1] != r
+    ] == [
+        r
+        for i, r in enumerate(legacy["rounds_seen"])
+        if i == 0 or legacy["rounds_seen"][i - 1] != r
+    ]
+    assert adaptive["final_round"] == legacy["final_round"]
+    # The number of direct questions per round is the plan's, not the engine's.
+    assert adaptive["direct_questions"] == legacy["direct_questions"]
+    assert adaptive["current_index"] == legacy["current_index"]
+    # Only the follow-up count may differ, and only upward.
+    assert adaptive["followups_asked"] >= legacy["followups_asked"]
+
+
+def test_every_followup_records_why_it_was_asked(client: TestClient, db) -> None:
+    """A follow-up with no trigger or reason is a bug, not a default.
+
+    Defect fixed during the B3 resume: a short answer was probed by the *legacy* length
+    gate even when ``decide()`` declined, and ``_record_probe`` persisted the declined
+    decision verbatim. The audit record and the student's "why this follow-up" chip were
+    therefore blank for every follow-up after the first. Each follow-up must now carry a
+    valid trigger and a sentence explaining it.
+    """
+    interview_id, token, _college = _confirmed_interview(client, db)
+    events = _play_until_done(client, interview_id, token, VAGUE_HR_ANSWER)
+
+    for event in events:
+        if event["type"] != "question" or not event.get("is_followup"):
+            continue
+        probe = event.get("probe")
+        assert probe is not None, "a follow-up must expose its reason to the student"
+        assert probe["trigger"] in probing.TRIGGERS, event
+        assert probe["reason"].strip(), "the student must be told why the follow-up was asked"
+
+    db.expire_all()
+    interview = db.get(Interview, uuid.UUID(interview_id))
+    followups = (
+        db.query(InterviewTurn)
+        .filter(
+            InterviewTurn.interview_id == interview.id,
+            InterviewTurn.speaker == "interviewer",
+            InterviewTurn.is_followup.is_(True),
+        )
+        .all()
+    )
+    assert followups
+    for turn in followups:
+        assert turn.dimension, "a follow-up must name the dimension of the question it probes"
+
+    # The answer turn that produced each follow-up must agree with the frame the student
+    # saw. Checking only the frame is what let the two halves drift apart once already.
+    answers = [
+        t
+        for t in db.query(InterviewTurn)
+        .filter(InterviewTurn.interview_id == interview.id, InterviewTurn.speaker == "candidate")
+        .all()
+    ]
+    accepted = [a for a in answers if (a.assessment or {}).get("decision") == "probe"]
+    assert accepted, "every probed interview has at least one accepted decision"
+    for answer in accepted:
+        record = answer.assessment
+        assert record["trigger"] in probing.TRIGGERS, record
+        assert record["reason"].strip(), "the audit record must explain an accepted probe"
+        assert record["question_turn_id"], "the audit record must name the probe turn"
+    # No answer turn may claim a probe without naming one, and vice versa.
+    for answer in answers:
+        record = answer.assessment or {}
+        if record.get("decision") == "probe":
+            assert record.get("question_turn_id")
+        if record.get("decision") == "declined":
+            assert record.get("declined_because"), "a silence must say why it was silent"
+
+
+def test_the_legacy_gate_followup_is_labelled_honestly(client: TestClient, db) -> None:
+    """The *answer turn* must describe the follow-up that was actually asked.
+
+    A live run through the real API caught what a pure unit test could not: the follow-up
+    turn and the WebSocket frame carried a trigger, but the answer turn persisted the raw
+    ``declined`` decision (``trigger: None``, empty reason, no ``question_turn_id``).
+    That left the audit trail contradicting the interview it describes. Every answer turn
+    that produced a follow-up must now record that probe, with a real trigger, a reason,
+    and a link to the question turn it produced.
+    """
+    interview_id, token, _college = _confirmed_interview(client, db)
+    _play_until_done(client, interview_id, token, VAGUE_HR_ANSWER)
+    db.expire_all()
+    interview = db.get(Interview, uuid.UUID(interview_id))
+    turns = (
+        db.query(InterviewTurn)
+        .filter(InterviewTurn.interview_id == interview.id)
+        .order_by(InterviewTurn.idx.asc())
+        .all()
+    )
+    probed = [
+        t
+        for t in turns
+        if t.speaker == "candidate" and (t.assessment or {}).get("decision") == "probe"
+    ]
+    assert probed, "the run must have probed at least one answer"
+    for turn in probed:
+        record = turn.assessment
+        assert record["trigger"] in probing.TRIGGERS, record
+        assert record["reason"].strip(), "an accepted probe must still say why"
+        assert record["question_turn_id"], "the record must link to the probe turn"
+        # A length-gate follow-up is labelled as such; an engine probe has no source.
+        assert record.get("source") in (None, "legacy_length_gate"), record
+    # The open thread is the mirror of the answer turn, so the two must agree.
+    plan = interview.followup_plan
+    assert plan["trigger"] in probing.TRIGGERS
+    assert plan["reason"].strip()
+
+
+def test_an_accepted_probe_keeps_its_own_trigger(client: TestClient, db) -> None:
+    """A genuine engine probe is never relabelled as a brevity follow-up.
+
+    ``METRIC_ANSWER`` is short, so the legacy length gate also fires; but the classifier
+    accepted the probe first, and the engine's trigger (``metric_credibility``) is what
+    must reach the audit record. The ``shallow`` label is only for a follow-up the length
+    gate forced *after* the engine declined.
+    """
+    interview_id, token, _college = _confirmed_interview(client, db)
+    _play(client, interview_id, token, [METRIC_ANSWER])
+
+    db.expire_all()
+    interview = db.get(Interview, uuid.UUID(interview_id))
+    assessed = (
+        db.query(InterviewTurn)
+        .filter(
+            InterviewTurn.interview_id == interview.id,
+            InterviewTurn.speaker == "candidate",
+        )
+        .order_by(InterviewTurn.idx.asc())
+        .all()
+    )
+    probed = [t for t in assessed if (t.assessment or {}).get("decision") == "probe"]
+    assert probed, "a quantified claim should have produced an accepted probe"
+    # The very first turn is the answer to the metric question; later probes answer
+    # probes, and those are correctly recorded as declined (a probe never probes a probe).
+    first = probed[0]
+    assert first.assessment["trigger"] == "metric_credibility", first.assessment
+    # An engine probe is never tagged as a length-gate follow-up.
+    assert first.assessment.get("source") != "legacy_length_gate"
+    for turn in probed[1:]:
+        # Any later "probe" record must still be honest about its own trigger.
+        assert turn.assessment["trigger"] in probing.TRIGGERS

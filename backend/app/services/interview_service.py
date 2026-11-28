@@ -1120,6 +1120,7 @@ def _probe_or_legacy(
         asked_questions=_asked_questions(db, interview),
         adaptive=True,
     )
+    from_length_gate = False
 
     if len(answer.strip()) < probing.MIN_ANSWER_CHARS:
         # Nothing to assess: a two-word answer is not evidence of anything, and asking
@@ -1157,6 +1158,19 @@ def _probe_or_legacy(
             profiles=profiles,
         )
         decision = probing.decide(facts, assessment)
+        if not decision.probe and legacy_followup:
+            # The classifier found no trigger, but the legacy length gate will still ask a
+            # follow-up because the answer was short. The answer turn must describe the
+            # follow-up that is actually asked, not the declined decision — otherwise the
+            # audit row and the student's "why this follow-up" chip carry an empty trigger
+            # and reason (defect #1 in the B3 report).
+            assessment = probing.failed_assessment("legacy_length_gate")
+            decision = probing.ProbeDecision(
+                probe=True,
+                trigger="shallow",
+                reason=probing.TRIGGER_REASONS["shallow"],
+            )
+            from_length_gate = True
 
     payload: dict[str, Any] = {
         "decision": "probe" if decision.probe else "declined",
@@ -1169,6 +1183,10 @@ def _probe_or_legacy(
         "budget_left_before": facts.budget_left,
         "assessment": probing.as_dict(assessment),
     }
+    from_length_gate = from_length_gate and decision.probe
+    if from_length_gate:
+        # Honest provenance: this probe came from brevity, not from the classifier.
+        payload["source"] = "legacy_length_gate"
     if answer_turn is not None:
         answer_turn.assessment = payload
 
@@ -1320,6 +1338,10 @@ def submit_answer(
         # than a repeat of the section just probed.
         interview.current_index += 1
         if probe is not None:
+            # ``_probe_or_legacy`` has already described the follow-up that was actually
+            # asked — including a legacy length-gate follow-up, which it records as a
+            # ``shallow`` probe with a real reason rather than the declined decision.
+            assert probe.get("decision") == "probe", probe
             _record_probe(probe, interview=interview, question=question, trigger_turn=turn)
             step.probe = probe
         step.question = question
