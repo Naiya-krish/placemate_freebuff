@@ -96,7 +96,7 @@ placemate/
 | `services/integrity.py` | signal recording, levels, flags, student copy |
 | `services/tracks.py` | track resolution, recommendation, serialisation |
 | `services/roadmap.py`, `roadmap_planner.py` | proficiency estimation + deterministic planner |
-| `services/probing.py` | *planned (slice B3)* — answer classification and probe selection; not implemented |
+| `services/probing.py` | **B3** — answer classification, reconciliation against deterministic facts, `decide()` (pure), deterministic probe repair, repetition guard, probe angles, thread plan. Writes `interview_turns.assessment|dimension` and `interviews.followup_depth|followup_plan` |
 | `services/mentors.py` | mentors, blind review, peer rounds, live sessions, safety |
 | `services/assessments.py` | aptitude/coding attempts, grading, similarity, sandbox |
 | `services/seeding.py`, `content.py` | seed content and content-gate report |
@@ -111,7 +111,7 @@ placemate/
 | `/dashboard/resume` | upload, score, diffs |
 | `/dashboard/interviews` | list + start (language, mode) |
 | `/dashboard/projects` | **B2** project evidence: confirm/edit claims per project, coverage, practise |
-| `/interview/[id]`, `/interview/[id]/feedback` | room (text or voice, integrity metadata) and report |
+| `/interview/[id]`, `/interview/[id]/feedback` | room (text or voice, integrity metadata, **B3** "why this follow-up" chip + hypothetical badge) and report |
 | `/dashboard/roadmap`, `/dashboard/tracks` | roadmap and tracks + bridge builder |
 | `/dashboard/reviews`, `/mentor` | human review request/reveal, mentor console |
 | `/dashboard/peer`, `/dashboard/sessions` | peer rounds, live sessions |
@@ -123,6 +123,16 @@ Not implemented yet (planned in `EVOLUTION_AUDIT.md` §4, no pages exist):
 `/dashboard/coding`, `/dashboard/learn/[subject]`,
 `/dashboard/companies`, `/dashboard/simulation`, `/dashboard/hr`.
 (`/dashboard/projects` shipped in B2.)
+
+## Interview prompts and components
+
+| File | Responsibility |
+| --- | --- |
+| `prompts/v3/interview_question.md` | first question of a section, grounded in the plan and confirmed project evidence |
+| `prompts/v3/project_probe.md` | **B2** — project question against stated claims only |
+| `prompts/v3/answer_assessment.md` | **B3** — classify one answer into the closed vocabulary; judges the answer, never the candidate |
+| `prompts/v3/interview_probe.md` | **B3** — write the *decided* probe; one question, never repeat, a hypothetical scenario must be labelled |
+| `src/components/interview/probe-notice.tsx` | **B3** — renders `probe.reason` and the hypothetical badge; renders nothing when `probe` is absent |
 
 ## Commands
 

@@ -32,13 +32,13 @@ Measured against `AGENTS.md` §15, before Phase B:
 ```
 B1 ✅  structure   "we will examine architecture, then data, then reliability"
 B2 ✅  material    "…and this is what the student claims about *their* project"
-B3     intellect   "…and here is why that claim looks unsupported"
+B3 ✅  intellect   "…and here is why that claim looks unsupported"
 B4     feedback    "…and here is precisely which answer lost points"
 B5     HR depth    "…and this is what a behavioural round should actually test"
 ```
 
-**Dependency:** `B1 ✅ → B2 ✅ → B3 → B4`, with `B5` after B1+B3.
-**B3 without B2 has nothing to probe.** That is why B2 came first.
+**Dependency:** `B1 ✅ → B2 ✅ → B3 ✅ → B4`, with `B5` after B1+B3.
+**B3 without B2 had nothing to probe.** That is why B2 came first.
 
 ---
 
@@ -135,7 +135,9 @@ Frontend: `lib/interview-plan.test.ts` — 8 tests (coverage, ordering, fallback
 
 * It does not make the interviewer substance-aware. **Structure only.**
 * It does not know what the student's projects actually are (that is B2).
-* **Do not claim "adaptive interviewing" in product copy until B3 lands.**
+* **Do not claim "adaptive interviewing" in product copy until B3 lands.** — **B3 has now
+  landed** (§5), but it is behind `INTERVIEW_PROBING_ENABLED` (default off), so the claim is only
+  true once that flag is enabled in the environment being described.
 
 ---
 
@@ -244,40 +246,101 @@ Frontend: real API data, confirm/edit/delete round trips, no-resume 404 state, r
 
 ---
 
-## 5. B3 — Adaptive probing on answer substance — ⚪ **NOT STARTED**
+## 5. B3 — Adaptive probing on answer substance — ✅ **COMPLETE (behind a flag)**
 
-> **Status:** class 2 (length gate only, now section-budgeted)
+> **Flag:** `INTERVIEW_PROBING_ENABLED` — **off by default.** With it off the room runs the
+> pre-B3 length gate byte for byte: no assessment call, no probe prompt, and all four B3 columns
+> stay empty.
 > **Deps:** B1 ✅, B2 ✅ · **Complexity:** M · **Closes risk R3**
-> **Schema note:** the B3 columns (`interviews.followup_depth`, `interviews.followup_plan`,
-> `interview_turns.assessment`, `interview_turns.dimension`) **already exist**, because revision
-> `c2d5f8b13e46` carries them ([ADR-018](../adr/018-b2-migration-reconciliation.md)). **Nothing reads
-> or writes them yet** — B3 must test them when it lands. No B3 acceptance criterion is met.
+> **Schema:** no new migration. `c2d5f8b13e46` already carried the four columns
+> ([ADR-018](../adr/018-b2-migration-reconciliation.md)); B3 is the code that reads and writes
+> them, and the layout of the audit record is [ADR-019](../adr/019-b3-audit-in-turns.md).
 
 ### 5.1 The gap
 
-Current gate: *is the answer short and is there budget left?* What the vision requires: **does the
-answer contain a claim worth investigating?**
+Before B3 the gate was: *is the answer short and is there budget left?* That is a proxy. What the
+vision requires is a judgement on **substance**: does the answer contain a claim worth
+investigating — a metric nobody measured, a mechanism nobody explained, a technology the student
+never mentioned, a contradiction, a tangent, or a wall of buzzwords?
 
-### 5.2 Requirements
+### 5.2 Requirements — as built
 
-| Component | Behaviour |
-| --- | --- |
-| **Classifier** | claim present · quantified · contradicted · off-topic · shallow · unsupported-technology |
-| **Trigger** | metric credibility · trade-off · internal consistency · ownership · hypothetical scenario |
-| **Budget** | the section's `probe_budget` (already implemented in B1) |
-| **Audit** | every decision recorded in **`interview_probes`** (new table) |
-| **Labelling** | any hypothetical scenario carries `hypothetical: true` and is disclosed to the student |
+| Component | Behaviour | Where |
+| --- | --- | --- |
+| **Classifier** | One model call returns six closed-set labels: `claim_present` · `quantified_claim` · `contradicted_claim` · `off_topic` · `shallow` · `unsupported_technology`, plus a single `trigger`, a quoted `claim`, `claim_status`, and a `hypothetical` flag. Every field is validated against a closed set; unknown labels are dropped rather than trusted | `v3/answer_assessment.md`, `schemas/ai.py::AnswerAssessmentAI` |
+| **Reconciliation** | **The model proposes, code disposes.** `reconcile()` drops a `quantified_claim` with no external number, drops an `unsupported_technology` the confirmed evidence already states, and rejects placeholder or markup claims. A hallucinated metric can never trigger a "how did you measure it" probe | `services/probing.py::reconcile` |
+| **Trigger** | `metric_credibility` · `technical_depth` · `unverified_technology` · `internal_consistency` · `off_topic` · `shallow`, resolved by `TRIGGER_ORDER` so a missing measurement outranks a vague mechanism | `services/probing.py` |
+| **Decision** | `decide()` is a **pure function** over `InterviewFacts` + `Assessment`: no DB, no clock, no model. Every declining branch names its reason | `services/probing.py::decide` |
+| **Budget** | The section's own `probe_budget` (B1/[ADR-012](../adr/012-per-section-probe-budget.md)) is charged; `hr_behavioural` moved `0 → 1` in every focus so HR can probe | `services/interview_planner.py`, `_probe_budget_left` |
+| **Cheap pre-checks** | No classification call when the answer is under 12 chars, when it answers a follow-up, or when the budget is already 0 — an exhausted budget spends no AI tokens | `_probe_or_legacy` |
+| **Repair** | If probe generation fails validation, repeats a question, or the provider errors, a deterministic probe is used instead (`generation_fallback`) so the candidate is never punished for infrastructure failure | `probing.deterministic_probe`, `_generate_probe` |
+| **Distinct angles** | `PROBE_ANGLES` gives each probe in an interview a different facet; `is_repetition` (prefix + Jaccard ≥ 0.6) is applied to model, mock and repaired output | `probing.is_repetition`, `angle_for` |
+| **Audit** | Every answer — probe **and** silence — is recorded in `interview_turns.assessment`; the open thread in `interviews.followup_plan` | [ADR-019](../adr/019-b3-audit-in-turns.md) |
+| **Labelling** | A probe that can only be grounded on an invented scenario carries `hypothetical: true`, the question text says so, and the room shows a **Hypothetical scenario** badge | `v3/interview_probe.md`, `components/interview/probe-notice.tsx` |
 
-### 5.3 Acceptance
+### 5.3 Acceptance — met
 
-- [ ] A **shallow but long** answer still gets a substance probe
-- [ ] An unsupported metric gets a "how did you measure it" probe
-- [ ] Technical and HR rounds can probe, not only project
-- [ ] Budget from the plan is respected
-- [ ] Every probe is persisted with its trigger
-- [ ] **A probe never changes a score** (`AGENTS.md` §14)
+- [x] A **shallow but long** answer still gets a substance probe (`test_a_shallow_but_long_answer_still_gets_a_substance_probe`) — the legacy gate would not have fired
+- [x] An unsupported metric gets a "how did you measure it" probe (`test_a_probe_is_persisted_with_its_trigger_and_dimension`)
+- [x] Technical **and HR** rounds can probe, not only project (`test_an_hr_round_can_probe`)
+- [x] Budget from the plan is respected and **never exceeded** (`test_probe_budget_is_never_exceeded`)
+- [x] Every probe is persisted with its trigger (`test_a_probe_is_persisted_with_its_trigger_and_dimension`)
+- [x] Every **follow-up** carries a trigger and a reason, including ones the legacy gate forced (`test_every_followup_records_why_it_was_asked`)
+- [x] **A probe never changes a score** (`test_a_probe_never_changes_the_score`, `test_the_number_of_probes_is_not_a_scoring_input`, `test_probing_engine_exposes_no_scoring_api`)
+- [x] Flag off → no assessment call, no `interview_probe` prompt, all four columns empty (`test_probing_off_keeps_the_legacy_behaviour`)
+- [x] A probe does not disturb the state machine (`test_a_probe_does_not_advance_the_state_machine_twice`)
+- [x] Tenant isolation: student A's confirmed evidence never reaches student B's probe (`test_tenant_isolation_probe_never_uses_another_students_evidence`)
+- [x] No duplicate probe on a reconnect / `idempotency_key` replay (`test_idempotent_replay_does_not_create_a_duplicate_probe`)
+- [x] Injection inside the answer cannot change the probe (`test_injected_instructions_cannot_change_the_probe`)
 
-**This is the slice that makes "adaptive" true.** Until it lands, product copy must not use the word.
+**This is the slice that makes "adaptive" true.** Product copy may now use the word, behind the flag.
+
+### 5.4 Files
+
+| Layer | File | Change |
+| --- | --- | --- |
+| Service | `app/services/probing.py` | **new** — reconciliation, `decide()`, `deterministic_probe()`, `is_repetition()`, `angle_for()`, `thread_plan()`, `failed_assessment()`, `as_dict()` |
+| Service | `app/services/interview_service.py` | `_probing_enabled`, `_probe_variables`, `_generate_probe`, `assess_answer`, `_thread_depth`, `_probe_or_legacy`, `_record_probe`, `_legacy_probe_record`; `submit_answer` chooses probe/legacy and records the decision; `generate_question(probe=…)` writes the probe and stamps `dimension` |
+| Schemas | `app/schemas/ai.py` | `ANSWER_CLASSES`, `PROBE_TRIGGERS`, `CLAIM_STATUSES`; `AnswerAssessmentAI`, `ProbeQuestionAI` |
+| Prompts | `app/prompts/v3/answer_assessment.md`, `v3/interview_probe.md`, `manifest.json` | **new** classifier and probe contracts, registered on the `cheap` tier |
+| Mock | `app/services/llm/mock.py` | `_mock_assessment`, `_mock_probe`, tasks routed |
+| Planner | `app/services/interview_planner.py` | HR `probe_budget` `0 → 1` in all four focuses; `PLAN_VERSION` `b1.1 → b1.2` |
+| API | `app/api/routes/interviews.py` | `_probe_intent()`; the `question` frame carries `probe: {trigger, reason, hypothetical}` |
+| Flags | `app/core/config.py`, `app/core/flags.py`, `.env.example` | `INTERVIEW_PROBING_ENABLED` (default `false`) in the `phase_b` group |
+| Model | `app/models/interview.py` | ORM now **declares** the four columns the migration already created |
+| Web | `app/interview/[id]/page.tsx`, `components/interview/probe-notice.tsx`, `lib/types.ts`, `messages/{en,hi,bn}.json` | probe chip, hypothetical badge, types, i18n |
+| Tests | `backend/tests/test_probing.py` (**62**), `components/interview/probe-notice.test.tsx` (**5**) | see 5.6 |
+
+### 5.5 Defects fixed while completing B3
+
+| # | Defect | Effect |
+| --- | --- | --- |
+| 1 | A follow-up forced by the **legacy length gate** after `decide()` had declined was persisted with the declined decision verbatim | the audit record and the student-facing chip had an **empty trigger and reason** for every follow-up after the first — found by playing a whole interview against the **live API**, not by reading code | `_probe_or_legacy` now describes the follow-up actually asked (trigger `shallow`, a real reason, `source: legacy_length_gate`) and writes it to the **answer turn**, which also gains `question_turn_id`; a genuine classifier probe keeps its own trigger |
+| 2 | The ORM did not declare `followup_depth`/`followup_plan`/`assessment`/`dimension` although the migration created them | `create_all` databases (tests, fresh dev) silently lacked the B3 columns |
+| 3 | `hr_behavioural` had `probe_budget = 0` in every focus | "HR rounds can probe" was unreachable |
+| 4 | The mock classifier read an empty answer and labelled everything `shallow` | browser QA produced a metric probe on a blank answer |
+| 5 | The untrusted fence leaked into the question text (`You quoted <UNTRUSTED_PROBE_CLAIM_…>`) | the student saw prompt plumbing instead of their own words |
+| 6 | A repeated probe angle produced verbatim duplicate questions | the interview asked the same follow-up twice |
+
+### 5.6 Tests — `backend/tests/test_probing.py` (62) + Vitest (5)
+
+**Pure unit tests** (no DB, no model) — every classification → trigger mapping · anti-hallucination
+drops (no external number, technology already in confirmed evidence) · placeholder and markup claims
+rejected · every `declined_because` branch reachable (`engine_disabled`, `assessment_failed`,
+`probing_a_probe`, `no_trigger`, `thread_depth`, `budget_exhausted`) · all six malformed-output shapes
+fail closed · repetition detection (verbatim, reworded, distinct, empty) · probe angles distinct ·
+deterministic probe quotes the candidate and invents nothing.
+
+**End-to-end through the real WebSocket** — shallow-but-long gets a probe · unsupported metric gets a
+measurement probe · **HR can probe** · budget never exceeded · every follow-up records why it was asked ·
+**a probe never changes the score** (values, not "no exception") · probe count is not a scoring input ·
+the engine exposes no scoring API · flag off keeps the legacy path · declined probes are still audited ·
+no fence text leaks · hypothetical scenarios are disclosed · injection cannot change the probe ·
+tenant isolation · idempotent replay does not duplicate a probe · the state machine is unchanged.
+
+Frontend: reason chip renders, hypothetical badge renders, **absent `probe` renders exactly as
+before**, nothing that looks like a score or a classification is shown, and an intent with no usable
+detail renders nothing.
 
 ---
 
@@ -315,18 +378,18 @@ are byte-identical to before**; officer aggregates unchanged.
 | --- | --- | --- | --- |
 | B1 Plan & coverage | ✅ | 3 → **1 behind flag** | 23 backend + 8 frontend |
 | B2 Project evidence | ✅ | 3 → **1 behind flag** | 65 backend + 12 frontend |
-| B3 Adaptive probing | ⚪ Next | 2 → — | — |
-| B4 Per-question eval | ⚪ | 5 → — | — |
+| B3 Adaptive probing | ✅ | 2 → **1 behind flag** | 62 backend + 5 frontend |
+| B4 Per-question eval | ⚪ Next | 5 → — | — |
 | B5 HR depth | ⚪ | 2 → — | — |
 
-**Phase B is 40% complete (2 of 5).**
+**Phase B is 60% complete (3 of 5).**
 
 ---
 
 ## 9. What remains, and in what order
 
 1. ~~**B2** — structured project evidence.~~ ✅ Done; unblocked B3.
-2. **B3** — substance-based probing. Closes R3; makes the differentiator real.
+2. ~~**B3** — substance-based probing.~~ ✅ Done; closes R3, makes the differentiator real.
 3. **B4** — per-question feedback. Turns a number into coaching.
 4. **B5** — HR depth. Lower priority (P4).
 

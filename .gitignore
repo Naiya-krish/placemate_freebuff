@@ -57,8 +57,11 @@ artifacts/
 *.pdf.tmp
 
 # ---instructional content--- 
+# These are the agent-rule / handoff files. ``docs/`` is deliberately NOT ignored:
+# project documentation must be tracked by git (docs/**, docs/adr/** included).
 AGENTS.md
-CLAUDE.md 
-B2_RESUME_HANDOFF.md
-docs/
+CLAUDE.md
+*_RESUME_HANDOFF.md
 
+# Local backup extract of an untracked frontend zip; not part of the project tree.
+New_frontend/

@@ -6,8 +6,8 @@
 > [`docs/RISKS.md`](docs/RISKS.md) · [`docs/FIRST_SLICE.md`](docs/FIRST_SLICE.md)
 > **Authority:** `AGENTS.md` (unchanged; `CLAUDE.md` identical by test).
 >
-> **Last verified:** 2026-11-23 · HEAD `507b82c` + uncommitted B2 slice · working tree dirty (B2)
-> **Tests:** 429 backend · 39 frontend · ruff, mypy, eslint, tsc clean · build verified separately
+> **Last verified:** 2026-11-26 · HEAD `993850f` + uncommitted B3 slice · working tree dirty (B3)
+> **Tests:** 491 backend · 45 frontend · ruff, ruff format, mypy, eslint, tsc clean
 
 ---
 
@@ -19,13 +19,13 @@
 | **1 — Core product** | 6 / 6 | ██████████ **100%** | ✅ Complete |
 | **2 — Practice & governance** | 8 / 8 | ██████████ **100%** | ✅ Complete behind flags |
 | **A — Stabilization** | 5 / 5 | ██████████ **100%** | ✅ Complete |
-| **B — Interview (differentiator)** | 2 / 5 | ████░░░░░░ **40%** | 🟡 In progress |
+| **B — Interview (differentiator)** | 3 / 5 | ██████░░░░ **60%** | 🟡 In progress |
 | **C — Breadth** | 0 / 5 | ░░░░░░░░░░ **0%** | ⚪ Not started |
 | **D — Analytics, admin, hardening** | 0 / 4 | ░░░░░░░░░░ **0%** | ⚪ Not started |
 | **E — Collaboration** | 0 / 2 | ░░░░░░░░░░ **0%** | ⚪ Not started |
-| **TOTAL** | **27 / 41 slices** | ███████░░░ **65%** | 🟡 |
+| **TOTAL** | **28 / 41 slices** | ███████░░░ **68%** | 🟡 |
 
-**27 of 41 slices are complete. 14 remain.** Three of the remaining slices are in Phase B and directly
+**28 of 41 slices are complete. 13 remain.** Two of the remaining slices are in Phase B and directly
 serve the product's differentiator.
 
 ---
@@ -78,6 +78,10 @@ serve the product's differentiator.
 - [x] **B2** Structured project evidence: `project_profiles` table, deterministic claim extraction,
       student confirmation, `/dashboard/projects`, project-scoped prompt `v3/project_probe` —
       **behind `PROJECT_INTERVIEW_ENABLED`, off by default**
+- [x] **B3** Adaptive probing on answer substance: six-class answer classifier, deterministic decision
+      engine, per-section probe budget honoured in every round (HR included), audit record for probes
+      **and** declines, hypothetical scenarios labelled for the student —
+      **behind `INTERVIEW_PROBING_ENABLED`, off by default**
 
 ---
 
@@ -85,21 +89,19 @@ serve the product's differentiator.
 
 | # | Slice | Phase | Priority | Status today | Depends on | Size |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | **B2 Structured project evidence** | B | **P1** | ✅ class 1 (behind flag) | B1 ✅ | M |
-| 2 | **B3 Adaptive probing on substance** | B | **P1** | class 2 (schema only) | B1 ✅, B2 ✅ | M |
-| 3 | **B4 Per-question evaluation** | B | P1 | class 5 | B3 | M |
-| 4 | B5 HR / behavioural depth | B | P4 | class 2 | B1 ✅, B3 | S |
-| 5 | C1 Coding & DSA platform | C | P2 | class 2 — 🔴 **blocked** (Judge0 unverified) | Phase A ✅ | L |
-| 6 | C2 Core CS learning | C | P2 | class 3 | C1 | M |
-| 7 | C3 Aptitude topic practice | C | P3 | class 2 | — | S |
-| 8 | C4 Company / JD preparation | C | P5 | class **6 missing** | B1 ✅, B2 ✅ | M |
-| 9 | C5 Placement simulation | C | P6 | class **6 missing** | C1, C3, C4 | L |
-| 10 | D1 Admin console completion | D | **P1** | class 3 | Phase A ✅ | M |
-| 11 | D2 Officer analytics depth | D | P1 | class 1→2 | B4 | M |
-| 12 | D3 Roadmap from weaknesses | D | P8 | class 2 | B4 | S |
-| 13 | D4 CI hardening + MFA | D | **P0/P1** | class 2 | Phase A ✅ | M |
-| 14 | E1 Richer peer practice | E | P7 | class 1→2 | B4 | M |
-| 15 | E2 Live mentor sessions | E | P7 | class 1→2 | D2 | M |
+| 1 | **B4 Per-question evaluation** | B | P1 | class 5 | B3 ✅ | M |
+| 2 | B5 HR / behavioural depth | B | P4 | class 2 | B1 ✅, B3 ✅ | S |
+| 3 | C1 Coding & DSA platform | C | P2 | class 2 — 🔴 **blocked** (Judge0 unverified) | Phase A ✅ | L |
+| 4 | C2 Core CS learning | C | P2 | class 3 | C1 | M |
+| 5 | C3 Aptitude topic practice | C | P3 | class 2 | — | S |
+| 6 | C4 Company / JD preparation | C | P5 | class **6 missing** | B1 ✅, B2 ✅ | M |
+| 7 | C5 Placement simulation | C | P6 | class **6 missing** | C1, C3, C4 | L |
+| 8 | D1 Admin console completion | D | **P1** | class 3 | Phase A ✅ | M |
+| 9 | D2 Officer analytics depth | D | P1 | class 1→2 | B4 | M |
+| 10 | D3 Roadmap from weaknesses | D | P8 | class 2 | B4 | S |
+| 11 | D4 CI hardening + MFA | D | **P0/P1** | class 2 | Phase A ✅ | M |
+| 12 | E1 Richer peer practice | E | P7 | class 1→2 | B4 | M |
+| 13 | E2 Live mentor sessions | E | P7 | class 1→2 | D2 | M |
 
 **Legend:** class 1 verified · 2 needs improvement · 3 partial · 4 mocked · 5 documented only ·
 6 missing · 🔴 blocked
@@ -111,19 +113,20 @@ serve the product's differentiator.
 ```
         ┌──────────────────────────────────────────────┐
         │  Phase B — the differentiator                │
-        │  B1 ✅ ──► B2 ✅ ──► B3 ──► B4                │
-        │                    │      ├──► D2, D3, E1    │
-        │                    └──► B5                    │
+        │  B1 ✅ ──► B2 ✅ ──► B3 ✅ ──► B4             │
+        │                      │      ├──► D2, D3, E1  │
+        │                      └──► B5                │
         └──────────────────────────────────────────────┘
                  ▲
-                 │  (B3 is what makes "adaptive" true — today that word over-claims)
+                 │  (B3 landed on 2026-11-26 — "adaptive" is now true behind the flag)
                  │
-   Phase C and E must NOT start before B3 lands, unless explicitly re-prioritised.
+   Phase C and E must NOT start before B4, unless explicitly re-prioritised.
 ```
 
-**Why B3 next:** B2 now supplies the material — confirmed claims across 13 project artefacts. `B3`
-adds the intelligence that decides *which* claim to probe and *why*. Until B3 lands, project questions
-are grounded but not adaptive. Full argument in [`docs/FIRST_SLICE.md`](docs/FIRST_SLICE.md).
+**Why B4 next:** B3 now decides *which* claim to probe and *why*, but the feedback screen still
+reports only the five rubric criteria. B4 turns that into per-answer coaching — with an explicit
+guarantee that per-question scores never enter `interview_scores.overall`, readiness or officer
+analytics.
 
 ---
 
@@ -143,7 +146,7 @@ are grounded but not adaptive. Full argument in [`docs/FIRST_SLICE.md`](docs/FIR
 
 | Risk | Severity | Closes with |
 | --- | --- | --- |
-| **R3 — "adaptive" is over-claimed in copy** | **High** | **B3** — or honest copy until then |
+| **R3 — "adaptive" is over-claimed in copy** | ~~High~~ **Closed** | ✅ **B3** (2026-11-26) — the word is now true behind `INTERVIEW_PROBING_ENABLED` |
 | R12 — Judge0 / live voice untested | Medium | C1 / D4 |
 | R14 — content depth is seed data | Medium | Staffing |
 | R9 — per-question scores must not leak into readiness | High *(not yet live)* | B4, with invariance tests |
@@ -158,15 +161,16 @@ are grounded but not adaptive. Full argument in [`docs/FIRST_SLICE.md`](docs/FIR
 
 | Check | Result |
 | --- | --- |
-| `pytest -q` | **429 passed** (17 files) |
-| `npm run test -- --run` | **39 passed** (5 files) |
-| `ruff check` / `ruff format --check` | clean |
-| `mypy app` | clean (104 files) |
+| `pytest -q` | **491 passed** (re-run 2026-11-26 for B3) |
+| `pytest tests/test_probing.py` | **62 passed** (B3) |
+| `npm run test -- --run` | **45 passed** (6 files) |
+| `ruff check` / `ruff format --check` | clean (133 files already formatted) |
+| `mypy app` | clean (108 source files) |
 | `npm run typecheck` / `lint` | clean (2 pre-existing warnings in untouched files) |
 | `npm run build` | see slice report — run separately |
-| Migrations | 5, head `e4a9c1f7d2b8`, verified on empty **and** populated DB **and** the real dev DB |
-| Feature flags | 21 declared, all default-off except `SIGNUP_ENABLED`, `OCR_FALLBACK_ENABLED`, `CONTENT_GATE_ENABLED` |
-| ADRs | 011–018 |
+| Migrations | 5, head `e4a9c1f7d2b8`, verified on empty **and** populated DB **and** the real dev DB; B3 adds **no** revision |
+| Feature flags | 23 declared, all default-off except `SIGNUP_ENABLED`, `OCR_FALLBACK_ENABLED`, `CONTENT_GATE_ENABLED` |
+| ADRs | 011–019 |
 
 **Not verified anywhere yet:** Playwright e2e, secret scan, axe accessibility, Judge0 execution, live
 voice. All four are Phase D/C work and are recorded as risks, not silently assumed.
@@ -175,11 +179,11 @@ voice. All four are Phase D/C work and are recorded as risks, not silently assum
 
 ## 8. How to use this file
 
-* **Asking "are we nearly done?"** → §1. 65% of slices; the remaining 35% is mostly the differentiator
-  and breadth, not plumbing.
-* **Asking "what do I build next?"** → §3 row 2: **B3**.
+* **Asking "are we nearly done?"** → §1. 68% of slices; the remaining 32% is mostly the differentiator
+  depth and breadth, not plumbing.
+* **Asking "what do I build next?"** → §3 row 1: **B4**.
 * **Asking "what is blocked and why?"** → C1 (Judge0), and anything depending on B4.
-* **Asking "is anything broken?"** → §6. Nothing High is open except an over-claim in copy.
+* **Asking "is anything broken?"** → §6. No High risk is open.
 
 **Update this file when a slice lands.** §1 percentages, §3 remove the row, §7 refresh the numbers.
 If this file and the code disagree, the code wins and this file is the bug.

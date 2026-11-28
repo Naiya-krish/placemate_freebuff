@@ -152,6 +152,8 @@ Server → client:
  "timer_seconds":0,"xp":120}
 {"type":"typing","on":true}
 {"type":"question","id":"...","round":"project","text":"Tell me about CampusRide...","is_followup":false}
+{"type":"question","id":"...","round":"project","text":"How did you measure ...",
+ "is_followup":true,"probe":{"trigger":"metric","reason":"Answered a 40% latency claim without saying how it was measured","hypothetical":false}}
 {"type":"round_complete","round":"project","next":"technical","finished":false}
 {"type":"hint","text":"Mention the trade-off you measured.","xp_penalty":5,"xp":115,"hints_used":1}
 {"type":"scored","overall":74,"criteria":[...],"feedback":{...},"variance_flag":false,
@@ -171,6 +173,21 @@ Client → server:
 On connect, existing turns cause the last interviewer question to be replayed with
 `resumed: true`; otherwise the first question is generated. `finish` requires at least one
 answer. Scoring failure returns an `error` frame and keeps the interview active for retry.
+
+#### The `probe` field (B3)
+
+Present on a `question` frame **only** when `INTERVIEW_PROBING_ENABLED` is on *and* the engine
+chose to probe the previous answer. It carries the **reason only** — never the classification list:
+
+| Field | Meaning |
+| --- | --- |
+| `trigger` | what was investigated: claim, metric, trade-off, consistency, ownership, hypothetical |
+| `reason` | a student-facing sentence stating what in their answer invited the probe |
+| `hypothetical` | `true` when the scenario was invented; the client must show a visible badge |
+
+A direct question, and every probe with the flag off, omits the field entirely, so a pre-B3 client
+renders exactly as before. `probe` is **display metadata** and is never sent to the scorer, so the
+presence of a probe cannot affect any score.
 
 ## Student dashboard and usage
 

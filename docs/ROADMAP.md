@@ -78,8 +78,9 @@ Ships first because nothing else is reliable while the working tree is one `git 
 
 ## Phase B — The differentiator: a real technical and project interviewer
 
-`AGENTS.md` §15 names this the signature feature. **B1 and B2 are built** (behind
-`INTERVIEW_PLAN_ENABLED` and `PROJECT_INTERVIEW_ENABLED`, both default off); B3–B5 complete it.
+`AGENTS.md` §15 names this the signature feature. **B1, B2 and B3 are built** (behind
+`INTERVIEW_PLAN_ENABLED`, `PROJECT_INTERVIEW_ENABLED` and `INTERVIEW_PROBING_ENABLED`, all default
+off); B4–B5 complete it.
 
 ### B1. Interview plan and dimension coverage — **M** ✅ *built behind flag*
 * **Priority:** P1 · **Status:** 2 (works; needs substance probing from B3)
@@ -104,29 +105,22 @@ Ships first because nothing else is reliable while the working tree is one `git 
 * **Migration note:** [ADR-018](adr/018-b2-migration-reconciliation.md) — B2 ships as
   `e4a9c1f7d2b8`; B3's `c2d5f8b13e46` was restored to its own schema
 
-### B3. Adaptive probing on answer substance — **M**
-* **Priority:** P1 · **Status:** 2 (length gate only) · **Deps:** B1 ✅, B2 ✅
-* **Schema already present:** `c2d5f8b13e46` created `interviews.followup_depth|followup_plan` and
-  `interview_turns.assessment|dimension`. Nothing reads or writes them yet — **B3 must test them**;
-  its test suite must prove they are used, not merely existing.
-* **Value:** the single most visible intelligence upgrade — the interviewer *investigates*
-* **Frontend:** small "why this follow-up" intent chip in the room. No redesign.
-* **Backend:** replace the length gate with `services/probing.py`:
-  * **classify** the answer — claim present / quantified / contradicted / off-topic / shallow /
-    unsupported-technology
-  * **choose a trigger** — metric credibility, trade-off, internal consistency, ownership,
-    hypothetical scenario
-  * **budget** — the section's `probe_budget` from the plan (already implemented)
-  * **audit** — every decision recorded for review
-* **DB:** new table `interview_probes` (turn_id, trigger, claim, probe_question, accepted)
-* **AI:** `v3/interview_followup.md` with `trigger`, `claim`, `earlier_claims`; refusal rule kept
-* **Security:** a probe **never changes a score** (`AGENTS.md` §14). Any hypothetical scenario is
-  labelled `hypothetical: true` and disclosed to the student.
-* **Acceptance:** a shallow but *long* answer still gets a substance probe; an unsupported metric
-  gets a "how did you measure it" probe; technical and HR rounds can probe; budget respected;
-  every probe persisted with its trigger
-* **Tests:** classifier table tests; "follow-up never repeats"; budget exhaustion; scenario
-  labelling; probe-does-not-score test
+### B3. Adaptive probing on answer substance — **M** ✅ *built behind flag (`INTERVIEW_PROBING_ENABLED`)*
+* **Priority:** P1 · **Status:** 1 behind flag (was 2) · **Deps:** B1 ✅, B2 ✅
+* **Delivered:** deterministic classifier + decision engine (`services/probing.py`); reconciliation
+  against deterministic facts; six answer classifications and five probe triggers; section
+  `probe_budget` enforced; audit record per answer (probe **and** silence); `v3/answer_assessment.md`
+  and `v3/interview_probe.md`; WS `probe` field on the `question` frame; `ProbeNotice` chip +
+  hypothetical badge in the room; HR sections given `probe_budget=1` (`PLAN_VERSION b1.2`)
+* **Acceptance met:** a shallow but *long* answer still gets a substance probe; an unsupported
+  metric gets a "how did you measure it" probe; technical and HR rounds probe; budget respected and
+  never exceeded; every probe and every decline persisted with its trigger and reason
+* **No new table:** the audit lives in `interview_turns.assessment|dimension` and
+  `interviews.followup_depth|followup_plan` — see [ADR-019](adr/019-b3-audit-in-turns.md)
+* **Known limits:** classification accuracy is **unmeasured** (no labelled answer set, so no figure
+  is claimed); `reconcile()` only prevents the worst false positives; provider failures are proven
+  only on the mock provider (no real Gemini/Vertex call — needs a credential); the HR budget change
+  alters plan content whenever `INTERVIEW_PLAN_ENABLED` is on (not a scoring change)
 
 ### B4. Per-question evaluation and "lost points" analytics — **M**
 * **Priority:** P1 · **Status:** 5 (nothing exists) · **Deps:** B3
@@ -273,7 +267,7 @@ C3 (aptitude) ─┐
 C4 (company)  ─┴─► C5 (placement simulation)
 ```
 
-**Critical path to the differentiator:** `B1 ✅ → B2 ✅ → B3 → B4`.
+**Critical path to the differentiator:** `B1 ✅ → B2 ✅ → B3 ✅ → B4`.
 
 ---
 
@@ -283,8 +277,8 @@ C4 (company)  ─┴─► C5 (placement simulation)
 | --- | --- | --- |
 | 1 | **A1** | One `git clean` away from losing two security fixes |
 | 2 | **B2** ✅ | Highest-value feature work; the project-interview half of the differentiator |
-| 3 | **B3** — **next** | Makes "adaptive" true rather than over-claimed |
-| 4 | **B4** | Turns scores into actionable feedback |
+| 3 | **B3** ✅ | Makes "adaptive" true rather than over-claimed |
+| 4 | **B4** — **next** | Turns scores into actionable feedback |
 | 5 | A2, A3, A4, A5, D1, D4 | Correctness and operations, in parallel where safe |
 | 6 | C1 → C2, C3, C4, C5 | Breadth once depth is real |
 | 7 | D2, D3, E1, E2 | Analytics and collaboration polish |

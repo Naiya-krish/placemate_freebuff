@@ -34,14 +34,19 @@ they are not lost:
 | Dangling `STUDY_ENABLED`; two flag sources | **A3 done** — single flag source; `STUDY_ENABLED` now gates the L6 pilot endpoints |
 | ~~Duplicate `messages/phase2.{en,hi,bn}.json`~~ | **Done** — used to repair the mojibake `bn.json`, then removed | A4 |
 | Command palette incomplete | **A4 done** — one `useNavItems()` list feeds sidebar, mobile bar and ⌘K |
-| ~~Interview adaptivity is a word-count gate~~ | **B1 done** — plan, sections, per-section probe budget. Substance-based probing is still B3 | B1, B3 |
+| ~~Interview adaptivity is a word-count gate~~ | **B1 + B3 done** — plan, sections, per-section probe budget, and substance-based probing behind `INTERVIEW_PROBING_ENABLED` | B1, B3 ✅ |
 | ~~`reference_points` hard-coded~~ | **Done in B1** — now from `QuestionBank.reference_key_points` | B1 |
 | Scoring ran in the WebSocket request | **A5 done** — queued by default; sync is an explicit, logged fallback | A5 |
 | `docs/design.md` / `docs/adr/` missing | **A2 done** — created, and `test_docs_integrity` fails on a referenced-but-missing path | A2 |
 | Admin UI for content gate, settings, queues, anchors | API is correct and now flag-gated; the **page** is still missing | D1 |
 | ARQ scoring never exercised against a real Redis | Queue path verified only by unit tests + unreachable-Redis path | D4 |
 | Interview plan is client-mirrored for preview | Preview constants in `frontend/src/lib/interview-plan.ts` duplicate `FOCUS_SECTIONS`; pinned by a backend test (ADR-014), but a shared schema/spec export would be better | A3 |
-| ~~No structured project evidence~~ | **B2 done** — `project_profiles`, confirmation, per-section targeting, `v3/project_probe`. Confidence in probing a *shallow* answer is still B3 | B2 ✅, B3 |
+| ~~No structured project evidence~~ | **B2 done** — `project_profiles`, confirmation, per-section targeting, `v3/project_probe` | B2 ✅ |
+| Probe classification accuracy is unmeasured | No labelled answer set exists, so no accuracy figure can be claimed; `reconcile()` only blocks the worst false positives | B3 follow-up |
+| Provider failure on the probe path untested end to end | Only the code path exists; every test runs on the mock provider, no real Gemini/Vertex call (needs a credential) | B3 follow-up |
+| `PROBE_ANGLES` is a fixed list of eight facets | A long interview exhausts it and re-uses a facet behind a different opening rather than repeating verbatim | B3 follow-up |
+| Probe rate not queryable in SQL | The decision lives in `interview_turns.assessment` JSON (ADR-019) with no index; a cohort-level "probe rate by dimension" report would need a table or view | B3 follow-up / Phase D |
+| **Ungrounded project probe is labelled as fact, not hypothetical** | When a profile is confirmed but its claims are not yet stated, a project probe is returned `hypothetical: False` — the question reads as if evidence were quoted. Confirmed claims do not reach `InterviewFacts`, so `decide()`'s own no-evidence branch is unreachable. `AGENTS.md` §15 requires the label. Pinned by `test_known_gap_ungrounded_project_probe_is_labelled_as_fact` so it cannot widen silently | B4 (plumbing: carry confirmed claims into `InterviewFacts`) |
 | No per-question evaluation | Whole-interview score only | B4 |
 | No company / JD-driven interview | JD used for resume scoring only | C4 |
 | No placement simulation | `Interview.phase` exists but is unused | C5 |
