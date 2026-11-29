@@ -160,3 +160,64 @@ class InterviewScore(Base):
     scoring_status: Mapped[str] = mapped_column(String(24), default="scored", nullable=False)
     error: Mapped[str] = mapped_column(Text, default="", nullable=False)
     feedback_prompt_version: Mapped[str] = mapped_column(String(32), default="", nullable=False)
+
+
+class InterviewQuestionScore(Base):
+    """Slice B4 - coaching grade for ONE answered question.
+
+    Deliberately a separate table from ``interview_scores``: that row is the scored
+    result that feeds readiness and officer analytics, and this one must never be
+    able to reach them. Keeping them in different tables means an aggregate query has
+    to name this table explicitly, so "coaching only" is a property of the schema and
+    not of a convention someone could forget.
+
+    Nothing here is ever summed into ``interviews.overall_score`` or
+    ``interview_scores.overall``. See ``docs/adr/020-b4-coaching-scores.md``.
+    """
+
+    __tablename__ = "interview_question_scores"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    college_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("colleges.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    interview_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("interviews.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    # The candidate turn this grades. Unique: one evaluation per answer, so a retry
+    # or a reconnect can never double-grade the same turn.
+    answer_turn_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("interview_turns.id", ondelete="CASCADE"), unique=True, nullable=False
+    )
+    # The interviewer turn that asked the question, when it is known.
+    question_turn_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("interview_turns.id", ondelete="SET NULL"), index=True
+    )
+
+    position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    round: Mapped[str] = mapped_column(String(16), default="", nullable=False)
+    dimension: Mapped[str] = mapped_column(String(40), default="", nullable=False)
+    question: Mapped[str] = mapped_column(Text, default="", nullable=False)
+
+    # The question's own rubric keys are reused (no new rubric is invented), so a
+    # per-question score is comparable with the whole-interview criteria.
+    criteria: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list, nullable=False)
+    # Weighted 0-100 convenience value for display only. Never aggregated.
+    score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+    # At least one of these is a verbatim quote from the answer, checked
+    # deterministically by ``services.question_scoring`` the same way the
+    # whole-interview scorer checks its evidence.
+    quotes: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list, nullable=False)
+    missed: Mapped[list[str]] = mapped_column(JSONType, default=list, nullable=False)
+    # "bank" when the model answer came from reviewed question-bank content,
+    # "guidance" when we had to generate it. The UI must label the second one.
+    model_answer: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    model_answer_source: Mapped[str] = mapped_column(String(10), default="guidance", nullable=False)
+
+    prompt_version: Mapped[str] = mapped_column(String(32), default="", nullable=False)
+    model: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="evaluated", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

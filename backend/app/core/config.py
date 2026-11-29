@@ -225,6 +225,9 @@ class Settings(BaseSettings):
     project_interview_enabled: bool = False
     # Phase B3: substance-based adaptive probing (classify the answer, then decide).
     interview_probing_enabled: bool = False
+    # Phase B4: per-question coaching on the feedback screen. Off = no extra model
+    # calls and no interview_question_scores rows. Never affects the scored result.
+    interview_per_question_scores: bool = False
 
     # Calibration / content gate
     calibration_passed: bool = False

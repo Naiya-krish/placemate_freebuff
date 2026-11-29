@@ -277,3 +277,40 @@ class RoadmapExplanationAI(StrictModel):
 class RoadmapSummaryAI(StrictModel):
     summary: str = Field(min_length=3, max_length=1200)
     encouragements: list[str] = Field(default_factory=list, max_length=4)
+
+
+# --- B4: per-question coaching (one answer, same rubric keys) ------------------
+# One sample, not three: this is coaching, never the scored result. The criteria
+# reuse the rubric's own keys so a per-question score is comparable with the
+# whole-interview criteria instead of inventing a second vocabulary.
+
+MAX_MISSED = 6
+
+
+class QuestionPointAI(StrictModel):
+    """What one answer earned or lost, tied to a quote from that answer."""
+
+    key: str = Field(min_length=2, max_length=40)
+    score: int = Field(ge=0, le=10)
+    # Must appear verbatim in the answer; checked deterministically afterwards.
+    quote: str = Field(min_length=3, max_length=300)
+    note: str = Field(min_length=3, max_length=400)
+
+
+class QuestionEvaluationAI(StrictModel):
+    criteria: list[QuestionPointAI] = Field(default_factory=list, max_length=8)
+    missed: list[str] = Field(default_factory=list, max_length=MAX_MISSED)
+    model_answer: str = Field(default="", max_length=800)
+
+    @field_validator("missed")
+    @classmethod
+    def short_points_only(cls, values: list[str]) -> list[str]:
+        cleaned = [" ".join(str(v).split())[:200] for v in values if str(v).strip()]
+        return cleaned[:MAX_MISSED]
+
+    @model_validator(mode="after")
+    def unique_criteria(self) -> QuestionEvaluationAI:
+        keys = [c.key for c in self.criteria]
+        if len(keys) != len(set(keys)):
+            raise ValueError("duplicate criterion keys in one question evaluation")
+        return self

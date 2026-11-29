@@ -389,6 +389,13 @@ def _feedback(db: DbSession, interview: Interview, turns: list[InterviewTurn]) -
         )
         .all()
     )
+    from app.services import question_scoring
+
+    coaching = (
+        [question_scoring.as_dict(row) for row in question_scoring.rows_for(db, interview)]
+        if question_scoring.enabled()
+        else []
+    )
     return FeedbackOut(
         interview_id=interview.id,
         overall_score=interview.overall_score,
@@ -412,6 +419,7 @@ def _feedback(db: DbSession, interview: Interview, turns: list[InterviewTurn]) -
             }
             for row in human_rows
         ],
+        question_scores=coaching,
     )
 
 

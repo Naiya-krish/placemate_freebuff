@@ -103,6 +103,10 @@ class FeedbackOut(BaseModel):
     integrity_message: str = ""
     disclaimer: str = "Practice guidance, not a hiring decision."
     human_review: list[dict[str, Any]] = Field(default_factory=list)
+    # B4: per-question coaching. Empty when the flag is off or the pass has not run.
+    # Every entry carries ``is_coaching_only: true`` and none of it is part of
+    # ``overall_score``; the UI labels it as coaching, never as the score.
+    question_scores: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class AnswerIn(BaseModel):

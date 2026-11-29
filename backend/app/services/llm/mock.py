@@ -1012,6 +1012,10 @@ class MockProvider:
             payload = _mock_probe(variables)
         elif task == "scoring":
             payload = _mock_score(variables)
+        elif task == "question_coaching":
+            # B4: coach one answer. Quotes are taken from the answer itself so the
+            # verbatim-evidence check is exercised, not bypassed.
+            payload = _mock_question_coaching(variables)
         elif task == "interview_feedback":
             payload = _mock_feedback(variables)
         elif task == "explain_answer":
@@ -1049,3 +1053,109 @@ class MockProvider:
             provider=self.name,
             latency_ms=latency,
         )
+
+
+def _distinct_span(sentences: list[str], used: list[str], fallback: str) -> str:
+    """Return a sentence not already used as evidence, else the fallback span.
+
+    Whitespace-normalised comparison, because the verbatim check normalises too.
+    """
+    for sentence in sentences:
+        clean = _WS.sub(" ", sentence).strip()
+        if clean and all(_WS.sub(" ", u).strip() not in clean for u in used):
+            return clean[:300]
+    return fallback
+
+
+_WS = re.compile(r"\s+")
+
+
+def _mock_question_coaching(variables: dict[str, Any]) -> dict[str, Any]:
+    """B4: deterministic coaching for one answer.
+
+    Same signals as ``_mock_score`` (length, a metric, a trade-off), but scoped to the
+    one answer and quoting only text that is actually in it, so the verbatim quote check
+    is exercised rather than short-circuited.
+    """
+    raw_answer = str(variables.get("answer_block", ""))
+    # The fence wrapper is stripped: quotes must match the bare answer text. That means
+    # the angle-bracket boundary AND the [BEGIN/END UNTRUSTED ...] marker lines, since a
+    # quote containing either would never appear in the answer.
+    unfenced = re.sub(r"<[^>]+>", " ", raw_answer)
+    unfenced = re.sub(r"\[(?:BEGIN|END) UNTRUSTED [^\]]*\]", " ", unfenced)
+    answer = _WS.sub(" ", unfenced).strip()
+    words = len(answer.split())
+    has_metric = bool(re.search(r"\b\d+(?:\.\d+)?%|\b\d+\s*(?:ms|s|users|rows)\b", answer))
+    has_tradeoff = bool(
+        re.search(r"(?i)\b(trade-?off|because|instead|however|chose|rather than)\b", answer)
+    )
+    rubric = variables.get("rubric_block", "")
+    keys = re.findall(r"^- (\w+) \(", str(rubric), flags=re.M) or ["communication"]
+    quote = _evidence_quote(answer or "No answer.", set(keys))
+
+    base = 4
+    base += 1 if words >= 35 else 0
+    base += 1 if words >= 70 else 0
+    base += 1 if has_metric else 0
+    base += 1 if has_tradeoff else 0
+    base = max(2, min(9, base))
+
+    # Grade at most three keys: this answer's strongest, plus communication when it exists.
+    chosen = keys[:2]
+    if "communication" in keys and "communication" not in chosen:
+        chosen.append("communication")
+    criteria = []
+    # Each criterion gets its own span of the answer, like a real evaluator: one sentence
+    # can evidence one thing, not three. Falls back to the primary quote only if the
+    # answer is too short to have more than one usable sentence.
+    sentences = _sentences(answer) or [quote]
+    used_spans: list[str] = []
+    for offset, key in enumerate(chosen[:3]):
+        score = base
+        if key == "communication" and words >= 25:
+            score += 1
+        if key in ("technical_correctness", "problem_solving") and (has_metric or has_tradeoff):
+            score += 1
+        score = max(2, min(9, score))
+        span = _distinct_span(sentences, used_spans, fallback=quote)
+        used_spans.append(span)
+        criteria.append(
+            {
+                "key": key,
+                "score": score,
+                "quote": span,
+                "note": (
+                    "The answer names a concrete choice with its reason."
+                    if has_tradeoff
+                    else "The answer states the outcome but not the reasoning behind it."
+                )
+                if offset == 0
+                else {
+                    "technical_correctness": "Names a mechanism rather than a buzzword.",
+                    "project_understanding": "Describes their own implementation in terms of it.",
+                    "problem_solving": "Shows how the outcome was checked.",
+                    "communication": "The answer is ordered and answers the question asked.",
+                    "role_fit": "Relates the example to engineering work.",
+                }.get(key, "Adequate for this criterion."),
+            }
+        )
+
+    missed: list[str] = []
+    if not has_metric:
+        missed.append("what you measured, with the number")
+    if not has_tradeoff:
+        missed.append("the trade-off, and why you chose this option")
+    if words < 35:
+        missed.append("one concrete example from your own work")
+
+    reference = str(variables.get("reference_block", ""))
+    grounded = reference.startswith("- ") and "no reviewed reference points" not in reference
+    model_answer = (
+        reference[2:].strip()
+        if grounded
+        else (
+            "A strong answer states the decision, the reason for it, the alternative you "
+            "rejected and the outcome you observed."
+        )
+    )
+    return {"criteria": criteria, "missed": missed, "model_answer": model_answer}

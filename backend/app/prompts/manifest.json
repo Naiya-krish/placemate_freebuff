@@ -92,6 +92,13 @@
       "temperature": 0.0,
       "max_tokens": 500
     },
+    "question_coaching:v3": {
+      "version": "v3",
+      "file": "v3/question_coaching.md",
+      "tier": "cheap",
+      "temperature": 0.2,
+      "max_tokens": 700
+    },
     "scoring:v1": {
       "version": "v1",
       "file": "v1/scoring.md",

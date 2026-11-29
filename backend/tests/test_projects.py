@@ -1235,7 +1235,7 @@ def test_migration_applies_on_empty_and_populated_database(tmp_path) -> None:
     tables = {r[0] for r in con.execute("select name from sqlite_master where type='table'")}
     assert "project_profiles" in tables
     version = con.execute("select version_num from alembic_version").fetchone()[0]
-    assert version == "e4a9c1f7d2b8"
+    assert version == "b4c7e2a91f03"
     con.close()
 
     # Case B: downgrade, seed a parent row, upgrade again -> row preserved and the
@@ -1282,6 +1282,18 @@ def test_migration_applies_on_empty_and_populated_database(tmp_path) -> None:
     # B3's columns exist (its schema shipped with its own revision) and are unused.
     interview_cols = {r[1] for r in con.execute("pragma table_info(interviews)")}
     assert {"followup_depth", "followup_plan", "plan"} <= interview_cols
+    # B4's coaching table arrives with its own revision and is additive.
+    question_cols = {r[1] for r in con.execute("pragma table_info(interview_question_scores)")}
+    assert {
+        "college_id",
+        "interview_id",
+        "answer_turn_id",
+        "criteria",
+        "quotes",
+        "missed",
+        "model_answer_source",
+        "status",
+    } <= question_cols
     con.close()
 
 
@@ -1421,8 +1433,8 @@ def test_migration_downgrade_is_clean(tmp_path) -> None:
     con.close()
 
 
-def test_revision_graph_is_linear_and_the_b2_revision_is_on_top() -> None:
-    """A single head, B2 directly above B3, and B3 above B1."""
+def test_revision_graph_is_linear_with_b4_on_top() -> None:
+    """A single head, one linear chain, and every slice's revision where it belongs."""
     from pathlib import Path
 
     from alembic.config import Config
@@ -1430,8 +1442,9 @@ def test_revision_graph_is_linear_and_the_b2_revision_is_on_top() -> None:
 
     backend = Path(__file__).resolve().parents[1]
     script = ScriptDirectory.from_config(Config(str(backend / "alembic.ini")))
-    assert script.get_heads() == ["e4a9c1f7d2b8"]
+    assert script.get_heads() == ["b4c7e2a91f03"]
     chain = {rev.revision: rev.down_revision for rev in script.walk_revisions()}
+    assert chain["b4c7e2a91f03"] == "e4a9c1f7d2b8"
     assert chain["e4a9c1f7d2b8"] == "c2d5f8b13e46"
     assert chain["c2d5f8b13e46"] == "b1c4e7a90d21"
 

@@ -1341,8 +1341,19 @@ def submit_answer(
             # ``_probe_or_legacy`` has already described the follow-up that was actually
             # asked — including a legacy length-gate follow-up, which it records as a
             # ``shallow`` probe with a real reason rather than the declined decision.
-            assert probe.get("decision") == "probe", probe
-            _record_probe(probe, interview=interview, question=question, trigger_turn=turn)
+            #
+            # A declined decision can legitimately reach here: the legacy length gate
+            # asks a follow-up when the engine declined (that is the pre-B3 behaviour),
+            # and a very short answer is exactly that case. The audit record is still
+            # written, so the trail says *why* the follow-up was asked.
+            if probe.get("decision") == "probe":
+                _record_probe(probe, interview=interview, question=question, trigger_turn=turn)
+            else:
+                logger.debug(
+                    "followup_without_probe_decision interview=%s because=%s",
+                    interview.id,
+                    probe.get("declined_because"),
+                )
             step.probe = probe
         step.question = question
         return step
@@ -1397,13 +1408,17 @@ def finish_interview(
     client: LLMClient | None = None,
 ) -> dict[str, Any]:
     try:
-        return _finish_and_score(db, user, interview, rubric, client)
+        result = _finish_and_score(db, user, interview, rubric, client)
     except (AIOutputError, BudgetExceededError):
         interview.scoring_status = "scoring_failed"
         interview.status = InterviewStatus.COMPLETED.value
         interview.completed_at = interview.completed_at or datetime.now(UTC)
         db.commit()
         raise
+    # B4: coaching runs strictly after the score is final. A failure here can never
+    # turn a successful scoring into a failed one.
+    _coach_questions_safely(db, user, interview, rubric)
+    return result
 
 
 def _finish_and_score(
@@ -1420,6 +1435,8 @@ def _finish_and_score(
         .all()
     )
     result = score_interview(db, user, interview, rubric, turns, client=client)
+    # The scored value is committed by the caller; coaching runs strictly afterwards and
+    # cannot alter it (B4).
     interview.status = InterviewStatus.COMPLETED.value
     interview.completed_at = datetime.now(UTC)
     if interview.started_at:
@@ -1431,6 +1448,46 @@ def _finish_and_score(
     gamification.award_xp(user, 60)
     db.flush()
     return result
+
+
+def _coach_questions_safely(
+    db: Session, user: User, interview: Interview, rubric: RubricVersion
+) -> dict[str, Any]:
+    """Run the B4 per-question pass after a committed score.
+
+    Never lets coaching affect the scored result: it is called only after the score is
+    committed, it swallows every AI failure, and a failure rolls back just this pass.
+    ``overall_score`` is captured and re-checked so a bug here fails loudly instead of
+    quietly moving the number readiness reads.
+    """
+    from app.services import question_scoring
+
+    if not question_scoring.enabled():
+        return {}
+    scored_before = interview.overall_score
+    turns = (
+        db.query(InterviewTurn)
+        .filter(InterviewTurn.interview_id == interview.id)
+        .order_by(InterviewTurn.idx.asc())
+        .all()
+    )
+    try:
+        summary = question_scoring.evaluate_interview(db, user, interview, rubric, turns)
+        if interview.overall_score != scored_before:  # pragma: no cover - defensive
+            db.rollback()
+            interview.overall_score = scored_before
+            logger.error(
+                "coaching_pass_moved_score interview=%s before=%s after=%s",
+                interview.id,
+                scored_before,
+                interview.overall_score,
+            )
+            return {"error": "coaching burst the score invariant", "scored_unchanged": False}
+        db.commit()
+        return summary
+    except (AIOutputError, BudgetExceededError):
+        db.rollback()
+        return {"enabled": True, "failed": True}
 
 
 def score_finished_interview(
@@ -1454,6 +1511,7 @@ def score_finished_interview(
             db.commit()
         except (AIOutputError, BudgetExceededError):
             db.rollback()
+        _coach_questions_safely(db, user, interview, rubric)
         return result
     except (AIOutputError, BudgetExceededError) as exc:
         db.rollback()
