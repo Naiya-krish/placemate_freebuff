@@ -268,7 +268,16 @@
     "samples": "{count} स्वतंत्र सैंपल · रूब्रिक {version}",
     "model": "मॉडल {model} · प्रॉम्प्ट {prompt}",
     "emptyTitle": "स्कोर तैयार नहीं",
-    "emptyBody": "रूब्रिक फ़ीडबैक के लिए इंटरव्यू समाप्त करें।"
+    "emptyBody": "रूब्रिक फ़ीडबैक के लिए इंटरव्यू समाप्त करें।",
+    "coachingTitle": "प्रश्न-दर-प्रश्न कोचिंग",
+    "coachingHint": "केवल कोचिंग। यह आपका इंटरव्यू स्कोर या तैयारी कभी नहीं बदलती।",
+    "coachingOnly": "केवल कोचिंग",
+    "coachingNoQuestion": "(आपका उत्तर किसी एक प्रश्न से नहीं जुड़ा था)",
+    "coachingFailed": "मूल्यांकन नहीं हुआ",
+    "coachingMissed": "क्या छूट गया",
+    "coachingModelAnswer": "एक बेहतर उत्तर",
+    "coachingFromBank": "समीक्षित",
+    "coachingGuidance": "मार्गदर्शन"
   },
   "officer": {
     "title": "प्लेसमेंट तैयारी",

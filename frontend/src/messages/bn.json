@@ -268,7 +268,16 @@
     "samples": "Based on {count} independent samples · rubric {version}",
     "model": "Model {model} · prompt {prompt}",
     "emptyTitle": "Score not ready",
-    "emptyBody": "Finish the interview to unlock rubric feedback."
+    "emptyBody": "Finish the interview to unlock rubric feedback.",
+    "coachingTitle": "প্রশ্নভিত্তিক কোচিং",
+    "coachingHint": "শুধুই কোচিং। এটি আপনার ইন্টারভিউ স্কোর বা প্রস্তুতি কখনও বদলায় না।",
+    "coachingOnly": "শুধুই কোচিং",
+    "coachingNoQuestion": "(আপনার উত্তর কোনো একটি নির্দিষ্ট প্রশ্নের সাথে যুক্ত ছিল না)",
+    "coachingFailed": "মূল্যায়ন হয়নি",
+    "coachingMissed": "কী বাদ পড়েছে",
+    "coachingModelAnswer": "আরও ভালো উত্তর",
+    "coachingFromBank": "পর্যালোচিত",
+    "coachingGuidance": "নির্দেশনা"
   },
   "officer": {
     "title": "Placement readiness",

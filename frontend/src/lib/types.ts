@@ -275,6 +275,28 @@ export interface Feedback {
     source: string;
     blind: boolean;
   }>;
+  // Slice B4 - per-question coaching. Diagnostic only: never part of
+  // ``overall_score``, readiness or any aggregate. Empty when the flag is off.
+  question_scores?: QuestionScore[];
+}
+
+/** What one answer earned or lost, with the quote that justifies it. */
+export interface QuestionScore {
+  answer_turn_id: string;
+  question_turn_id: string | null;
+  position: number;
+  round: string;
+  dimension: string;
+  question: string;
+  score: number;
+  criteria: Array<{ key: string; score: number; quote: string; note: string }>;
+  missed: string[];
+  model_answer: string;
+  // "bank" = reviewed question-bank content, "guidance" = model-written.
+  model_answer_source: "bank" | "guidance";
+  status: "evaluated" | "failed";
+  // Always true. Present so the UI can say so, and so nobody sums these by accident.
+  is_coaching_only: boolean;
 }
 
 export interface RadarPoint {

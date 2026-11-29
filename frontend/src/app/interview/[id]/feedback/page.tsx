@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { BrandMark } from "@/components/brand";
 import { ErrorState } from "@/components/app-shell";
+import { QuestionCoaching } from "@/components/interview/question-coaching";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { ThemeToggle } from "@/components/theme-provider";
 import { Badge } from "@/components/ui/badge";
@@ -167,6 +168,8 @@ export default function FeedbackPage() {
             </div>
 
             <ReportExtras feedback={data} interviewId={id} />
+
+            <QuestionCoaching items={data.question_scores} />
 
             <div className="grid gap-4 lg:grid-cols-2">
               <Card className="flex max-h-[calc(100dvh-14rem)] flex-col">

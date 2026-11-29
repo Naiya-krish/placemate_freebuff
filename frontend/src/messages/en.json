@@ -268,7 +268,16 @@
     "samples": "Based on {count} independent samples · rubric {version}",
     "model": "Model {model} · prompt {prompt}",
     "emptyTitle": "Score not ready",
-    "emptyBody": "Finish the interview to unlock rubric feedback."
+    "emptyBody": "Finish the interview to unlock rubric feedback.",
+    "coachingTitle": "Question-by-question coaching",
+    "coachingHint": "Coaching only. It never changes your interview score or readiness.",
+    "coachingOnly": "coaching only",
+    "coachingNoQuestion": "(your answer was not tied to a single question)",
+    "coachingFailed": "not evaluated",
+    "coachingMissed": "What was missing",
+    "coachingModelAnswer": "A stronger answer",
+    "coachingFromBank": "reviewed",
+    "coachingGuidance": "guidance"
   },
   "officer": {
     "title": "Placement readiness",
