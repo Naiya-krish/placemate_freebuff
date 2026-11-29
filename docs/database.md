@@ -22,6 +22,7 @@ All tenant-owned rows carry `college_id` (indexed). IDs are UUIDs; timestamps ar
 | `interviews` | Interview session | `user_id`, `resume_id`, `role`, `status`, `current_round`, `rubric_version`, `prompt_version`, `model`, `overall_score`, `duration_seconds`, `hint_count`, `variance_flag`, `needs_review` |
 | `interview_turns` | Transcript | `interview_id`, `idx`, `round`, `speaker`, `content`, `is_followup`, `hint_used` |
 | `interview_scores` | Scoring audit | `interview_id`, `criteria` (medians JSON), `samples` (JSON), `overall`, `spread`, `variance_flag`, `rubric_version`, `prompt_version`, `model` |
+| `interview_question_scores` | **B4** per-question coaching | `interview_id`, `answer_turn_id` (**UNIQUE**), `question_turn_id`, `position`, `round`, `dimension`, `criteria` (JSON, each with a verbatim `quote`), `score`, `quotes`, `missed`, `model_answer`, `model_answer_source` (`bank`/`guidance`), `status` |
 | `usage_events` | Cost ledger | `user_id`, `college_id`, `feature`, `provider`, `model`, `input_tokens`, `output_tokens`, `cost_usd`, `created_at` |
 | `project_profiles` | **B2** structured project evidence | `college_id`, `user_id`, `resume_id` (all FK, cascade), `name`, `ordinal`, `claims` (JSON per artefact: `text`/`source`/`confidence`), `source` (`resume`\|`student`), `confirmed`, `confirmed_at` |
 
@@ -48,7 +49,8 @@ Revision chain (single head):
   → b1c4e7a90d21  B1  interviews.plan, questions.dimension
   → c2d5f8b13e46  B3  interviews.followup_depth|followup_plan,
                        interview_turns.assessment|dimension   (read/written by services/probing.py)
-  → e4a9c1f7d2b8  B2  project_profiles                     (current head)
+  → e4a9c1f7d2b8  B2  project_profiles
+  → b4c7e2a91f03  B4  interview_question_scores (coaching only)  (current head)
 ```
 
 Every revision is additive and every NOT NULL column carries a `server_default`, so a populated
@@ -82,6 +84,25 @@ Created by `c2d5f8b13e46` and declared on the ORM in B3. `services/probing.py` a
 | `interview_turns.dimension` | `String(40)`, nullable | section dimension of the turn |
 
 With `INTERVIEW_PROBING_ENABLED` off, all four stay empty and behave as before B3.
+
+### B4: `interview_question_scores` is coaching only
+
+One row per answered question (`answer_turn_id` is UNIQUE, so a retry regenerates rather than
+duplicates). It is a **separate table on purpose**: `interviews.overall_score` and
+`interview_scores.*` are the scored result, and `services/readiness.py` and the officer
+aggregate read only those. Nothing in this table is ever summed into a score. See
+[ADR-020](adr/020-b4-coaching-scores.md).
+
+- `criteria` — 1–4 rubric entries, each with `key`, `score`, a **verbatim** `quote` from that
+  answer, and `note`. A criterion whose quote cannot be found is dropped before storage, and no
+  two criteria may share the same span.
+- `score` — 0–100 for display, weighted over only the criteria graded (weights renormalised).
+- `model_answer_source` — `bank` (reviewed question-bank content) or `guidance` (generated).
+- `status` — `evaluated` or `failed`; a failed row means the model call failed, not that the
+  answer was poor.
+
+With `INTERVIEW_PER_QUESTION_SCORES` off, no rows are written and the feedback payload carries
+`question_scores: []`.
 
 ## Indexing notes
 

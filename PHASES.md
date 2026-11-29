@@ -89,7 +89,7 @@ serve the product's differentiator.
 
 | # | Slice | Phase | Priority | Status today | Depends on | Size |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | **B4 Per-question evaluation** | B | P1 | class 5 | B3 ✅ | M |
+| 1 | ~~**B4 Per-question evaluation**~~ ✅ delivered | B | P1 | **class 5 → 1 behind flag** | B3 ✅ | M |
 | 2 | B5 HR / behavioural depth | B | P4 | class 2 | B1 ✅, B3 ✅ | S |
 | 3 | C1 Coding & DSA platform | C | P2 | class 2 — 🔴 **blocked** (Judge0 unverified) | Phase A ✅ | L |
 | 4 | C2 Core CS learning | C | P2 | class 3 | C1 | M |
@@ -113,7 +113,7 @@ serve the product's differentiator.
 ```
         ┌──────────────────────────────────────────────┐
         │  Phase B — the differentiator                │
-        │  B1 ✅ ──► B2 ✅ ──► B3 ✅ ──► B4             │
+        │  B1 ✅ ──► B2 ✅ ──► B3 ✅ ──► B4 ✅ ──► B5   │
         │                      │      ├──► D2, D3, E1  │
         │                      └──► B5                │
         └──────────────────────────────────────────────┘
@@ -123,10 +123,10 @@ serve the product's differentiator.
    Phase C and E must NOT start before B4, unless explicitly re-prioritised.
 ```
 
-**Why B4 next:** B3 now decides *which* claim to probe and *why*, but the feedback screen still
-reports only the five rubric criteria. B4 turns that into per-answer coaching — with an explicit
-guarantee that per-question scores never enter `interview_scores.overall`, readiness or officer
-analytics.
+**Why B5 next:** B4 turned the single number into per-answer coaching, so the differentiator
+now works in technical rounds. The HR round is the last weak one: it has two generic questions
+and no competency coverage. B5 closes Phase B with competency-based HR depth and STAR probing on
+top of B3.
 
 ---
 

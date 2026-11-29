@@ -97,6 +97,7 @@ placemate/
 | `services/tracks.py` | track resolution, recommendation, serialisation |
 | `services/roadmap.py`, `roadmap_planner.py` | proficiency estimation + deterministic planner |
 | `services/probing.py` | **B3** — answer classification, reconciliation against deterministic facts, `decide()` (pure), deterministic probe repair, repetition guard, probe angles, thread plan. Writes `interview_turns.assessment|dimension` and `interviews.followup_depth|followup_plan` |
+| `services/question_scoring.py` | **B4** — pairs answers with questions (`pair_answers`), grades one answer against the rubric with verbatim-quoted evidence (`evaluate_answer`), drops reused spans (`dedupe_evidence`), runs the whole pass without ever touching the score (`evaluate_interview`). Writes `interview_question_scores` |
 | `services/mentors.py` | mentors, blind review, peer rounds, live sessions, safety |
 | `services/assessments.py` | aptitude/coding attempts, grading, similarity, sandbox |
 | `services/seeding.py`, `content.py` | seed content and content-gate report |
@@ -133,6 +134,9 @@ Not implemented yet (planned in `EVOLUTION_AUDIT.md` §4, no pages exist):
 | `prompts/v3/answer_assessment.md` | **B3** — classify one answer into the closed vocabulary; judges the answer, never the candidate |
 | `prompts/v3/interview_probe.md` | **B3** — write the *decided* probe; one question, never repeat, a hypothetical scenario must be labelled |
 | `src/components/interview/probe-notice.tsx` | **B3** — renders `probe.reason` and the hypothetical badge; renders nothing when `probe` is absent |
+| `prompts/v3/question_coaching.md` | **B4** — coach ONE answer: 1–4 rubric keys, each with its own verbatim quote, what was missed, and a stronger answer |
+| `src/components/interview/question-coaching.tsx` | **B4** — per-question accordion on the feedback page: quote per criterion, "coaching only" badge, `bank` vs `guidance` label; renders nothing without data |
+| `tests/test_question_scoring.py` | **B4** — 24 tests, including the value-level invariance of score, readiness and officer output |
 
 ## Commands
 

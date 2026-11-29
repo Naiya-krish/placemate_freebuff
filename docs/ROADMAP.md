@@ -122,25 +122,21 @@ off); B4–B5 complete it.
   only on the mock provider (no real Gemini/Vertex call — needs a credential); the HR budget change
   alters plan content whenever `INTERVIEW_PLAN_ENABLED` is on (not a scoring change)
 
-### B4. Per-question evaluation and "lost points" analytics — **M**
-* **Priority:** P1 · **Status:** 5 (nothing exists) · **Deps:** B3
-* **Value:** feedback grounded in actual responses, not one whole-interview number
-* **Frontend:** feedback page gains a per-question accordion (question → your answer → rubric signal
-  → what a strong answer contains) inside the existing split view; dashboard gains a per-criterion
-  trend line
-* **Backend:** a cheap per-answer scoring pass (1 sample, same rubric keys, **verbatim-quoted
-  evidence**), stored separately; **never summed into `interview_scores.overall`**
-* **DB:** new table `interview_question_scores`
-* **AI:** `v3/question_eval.md`; model answers from `QuestionBank.ideal_answer`/`key_points` when
-  grounded, otherwise explicitly labelled "guidance"
-* **Security/fairness:** per-question scores are **coaching only** — excluded from readiness and
-  from officer analytics. This must be an explicit test, not a comment.
-* **Acceptance:** every answered question has an evaluation with ≥1 verbatim quote; readiness values
-  are byte-identical to before the feature; officer aggregates unchanged
-* **Tests:** readiness-invariance; quote-verbatim; aggregate-invariance
+### B4. Per-question evaluation and "lost points" analytics — **M** — ✅ **DELIVERED**
+* **Priority:** P1 · **Status:** **1 behind flag** (`INTERVIEW_PER_QUESTION_SCORES`, default off)
+  · **Deps:** B3 ✅ · **Verified:** 2026-11-29
+* **Delivered:** feedback page accordion (question → score → the verbatim quote → what was
+  missed → a stronger answer), stored in `interview_question_scores`; one cheap call per answer
+* **Invariant proved on values:** the interview score, criteria medians, readiness and the
+  officer surface are identical with the flag off and on
+* **Known limits:** coaching quality unmeasured (mock provider only); the bank-answer path is
+  rare in practice, so most model answers are labelled "guidance"; per-question scores are not
+  comparable across rubric versions; ~1 extra cheap call per answered question
+* **Not delivered in B4:** the dashboard per-criterion trend line — recorded in `docs/BACKLOG.md`
+* `services/question_scoring.py`, `v3/question_coaching.md`, `docs/adr/020-b4-coaching-scores.md`
 
 ### B5. HR / behavioural depth — **S**
-* **Priority:** P4 (after the P1 block) · **Status:** 2 · **Deps:** B1, B3
+* **Priority:** P4 (after the P1 block) · **Status:** 2 · **Deps:** B1 ✅, B3 ✅ · **Next slice**
 * **Frontend:** `/dashboard/hr` — competency list, STAR builder, answer library. Reuse `Card`, `Tabs`.
 * **Backend:** competency taxonomy in the bank; STAR probing via B3
 * **Acceptance:** an HR round covers ≥3 competencies with STAR probing; no duplicate "tell me about

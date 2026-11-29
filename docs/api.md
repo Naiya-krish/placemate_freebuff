@@ -133,12 +133,40 @@ cross-resume reads are all **404**. A missing resume is a 404 with a helpful det
 | GET | `/interviews` | student | Own interviews, newest first; officers get `[]` |
 | GET | `/interviews/{id}` | owner | Detail incl. turns, rubric scores, feedback |
 | POST | `/interviews/{id}/finish` | owner | Scores synchronously; 409 if already scored |
-| GET | `/interviews/{id}/feedback` | owner | 409 until scored |
+| GET | `/interviews/{id}/feedback` | owner | 409 until scored. Carries `question_scores` when `INTERVIEW_PER_QUESTION_SCORES` is on |
 | WS | `/interviews/{id}/ws?token=...` | owner | Upgrade; see protocol below |
 
 `role` values: `swe`, `data`, `product`, `core`, `general` (free text is mapped to a role
 code server-side). Starting an interview stores `rubric_version`, `prompt_version` and
 `model` so later feedback remains reproducible.
+
+### `question_scores` on the feedback payload (B4)
+
+Present only when `INTERVIEW_PER_QUESTION_SCORES` is on; otherwise `[]`, and the report is
+identical to the pre-B4 shape. Each entry is **coaching only** — never part of
+`overall_score`, readiness or officer analytics (ADR-020), and each carries
+`is_coaching_only: true` so a consumer cannot sum it by accident.
+
+```json
+{
+  "answer_turn_id": "…", "question_turn_id": "…", "position": 1,
+  "round": "technical", "dimension": "conceptual",
+  "question": "What index did you add to the feed query?",
+  "score": 60,
+  "criteria": [
+    {"key": "technical_correctness", "score": 6,
+     "quote": "I added a composite index on (user_id, created_at)",
+     "note": "The mechanism is right but the column order is unexplained."}
+  ],
+  "missed": ["the column order, and why it matters"],
+  "model_answer": "…", "model_answer_source": "guidance",
+  "status": "evaluated", "is_coaching_only": true
+}
+```
+
+`model_answer_source` is `bank` (reviewed question-bank content) or `guidance` (generated).
+`status` is `evaluated` or `failed`; a failed entry means the model call failed, not that the
+answer was poor.
 
 ### WebSocket protocol
 

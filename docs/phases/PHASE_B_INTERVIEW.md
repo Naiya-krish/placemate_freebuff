@@ -344,20 +344,68 @@ detail renders nothing.
 
 ---
 
-## 6. B4 — Per-question evaluation and "lost points" analytics — ⚪ **NOT STARTED**
+## 6. B4 — Per-question evaluation and "lost points" analytics — ✅ **DELIVERED**
 
-> **Status:** class 5 (documented, no code) · **Deps:** B3 · **Complexity:** M
+> **Status:** shipped behind `INTERVIEW_PER_QUESTION_SCORES` (default **off**) · **Deps:** B3
+> **Verified:** 2026-11-29 · 516 backend tests, 53 frontend, lint/mypy/tsc clean, live UI checked
 
-* New table `interview_question_scores`; a cheap per-answer pass (1 sample, same rubric keys,
-  **verbatim-quoted** evidence).
-* **Never summed into `interview_scores.overall`.**
-* **Excluded from readiness and officer analytics** — coaching only, enforced by an explicit test.
-* Frontend: per-question accordion on the feedback page; per-criterion trend on the dashboard.
-* Model answers come from `QuestionBank.ideal_answer`/`key_points` when grounded, otherwise labelled
-  "guidance".
+**What it does.** Every answered question gets its own coaching grade: a score, the
+**verbatim quote** from that answer which justifies it, what the answer missed, and what a
+stronger answer would contain. It is shown as an accordion on the feedback page.
 
-**Acceptance:** every answered question has an evaluation with ≥ 1 verbatim quote; **readiness values
-are byte-identical to before**; officer aggregates unchanged.
+**The constraint that shaped it.** Per-question scores are **coaching only** and must never
+reach the interview score, readiness or officer analytics. That is enforced structurally, not
+by convention: results go to a separate table (`interview_question_scores`), and readiness and
+the officer aggregate read only `interviews.overall_score`. An aggregate has to name the new
+table explicitly to see it.
+
+**Design decisions** (full reasoning in `docs/adr/020-b4-coaching-scores.md`):
+
+| # | Decision | Why |
+| --- | --- | --- |
+| 1 | Separate table, not a column | Makes "coaching only" a schema property, not a promise |
+| 2 | A quote or no score | A criterion whose quote is not found verbatim is dropped, using the scorer's own normalisation |
+| 3 | Every criterion needs **distinct** evidence | Found in the live room: one sentence was justifying three criteria. A deterministic post-check drops reused spans |
+| 4 | Never invent a model answer | Bank content is labelled `bank`, generated text `guidance`, and the UI shows which |
+| 5 | Runs **after** the score commits, may not raise | Coaching must never cost a student a scored interview |
+| 6 | Idempotent (`answer_turn_id` UNIQUE) | A retry regenerates instead of duplicating |
+| 7 | Reuses the interview rubric's keys | Comparable with the whole-interview criteria; no second vocabulary |
+
+**Files:** `services/question_scoring.py` (new), `prompts/v3/question_coaching.md` (new),
+`models/interview.py`, `schemas/ai.py`, `schemas/interview.py`, `services/interview_service.py`,
+`services/llm/mock.py`, `api/routes/interviews.py`, `alembic/versions/b4c7e2a91f03`,
+`tests/test_question_scoring.py`; frontend `components/interview/question-coaching.tsx`,
+`lib/types.ts`, the feedback page, and 9 i18n keys in `en/hi/bn`.
+
+**Defects found and fixed while building it** (two would have taken a *scored* interview down):
+
+| # | Defect | Effect |
+| --- | --- | --- |
+| 1 | A B3 `assert` on `probe["decision"] == "probe"` | A short answer hitting the legacy length gate **crashed a scored interview**. Latent since B3; found by a B4 test |
+| 2 | `LLMProviderError` escaped the per-answer handler | A provider outage during coaching aborted the room **after** the score was final |
+| 3 | The mock quoted the untrusted-fence marker line | Every quote failed the verbatim check, so no criterion ever survived |
+| 4 | One span evidenced three criteria, with one note | Reads as three findings but is one; the grade was meaningless. Found only in the live UI |
+| 5 | `dimension` empty on every row | B3 stamps it on the interviewer turn; the pairing read the answer turn first |
+| 6 | Heading and hint collided on one line | Unreadable section header. Found only in the screenshot |
+
+**Acceptance:**
+
+| Criterion | Evidence |
+| --- | --- |
+| Every answered question has an evaluation with ≥1 verbatim quote | `test_every_kept_criterion_carries_a_verbatim_quote`; live room showed one quote per row, each present in that answer |
+| Readiness values unchanged | `test_per_question_scores_never_change_the_scored_result` compares **values** (score, criteria, readiness, interview score, officer status) between a flag-off and a flag-on run |
+| Officer aggregates unchanged | same test |
+| Coaching cannot be summed into the score | separate table; `is_coaching_only: true` on every payload item |
+| A fabricated quote is never shown | `test_a_fabricated_quote_is_dropped_and_the_rest_kept` |
+| No two criteria share evidence | `test_no_two_criteria_share_the_same_evidence` |
+| Generated text is labelled | `test_an_ungrounded_model_answer_is_labelled_guidance`; live UI shows "guidance" |
+| Flag off = pre-B4 behaviour | `test_flag_off_makes_no_model_call_and_writes_nothing` |
+| Live UI, dark / light / 390 px | verified 2026-11-29: section present, 9 rows, quotes verbatim, `aria-expanded` tracked, no horizontal overflow at 390 px |
+
+**Known limits:** coaching quality is unmeasured (mock provider only, no real model call); the
+bank path is rare in practice, so most model answers are `guidance`; per-question scores are
+not comparable across rubric versions (they carry `prompt_version`, not `rubric_version`); one
+cheap model call per answered question, which is why the flag ships off.
 
 ---
 
@@ -379,10 +427,10 @@ are byte-identical to before**; officer aggregates unchanged.
 | B1 Plan & coverage | ✅ | 3 → **1 behind flag** | 23 backend + 8 frontend |
 | B2 Project evidence | ✅ | 3 → **1 behind flag** | 65 backend + 12 frontend |
 | B3 Adaptive probing | ✅ | 2 → **1 behind flag** | 62 backend + 5 frontend |
-| B4 Per-question eval | ⚪ Next | 5 → — | — |
-| B5 HR depth | ⚪ | 2 → — | — |
+| B4 Per-question eval | ✅ | 5 → **1 behind flag** | 24 backend + 8 frontend |
+| B5 HR depth | ⚪ Next | 2 → — | — |
 
-**Phase B is 60% complete (3 of 5).**
+**Phase B is 80% complete (4 of 5).**
 
 ---
 
@@ -390,7 +438,7 @@ are byte-identical to before**; officer aggregates unchanged.
 
 1. ~~**B2** — structured project evidence.~~ ✅ Done; unblocked B3.
 2. ~~**B3** — substance-based probing.~~ ✅ Done; closes R3, makes the differentiator real.
-3. **B4** — per-question feedback. Turns a number into coaching.
+3. ~~**B4** — per-question feedback.~~ ✅ Done; turns a number into coaching.
 4. **B5** — HR depth. Lower priority (P4).
 
 **Do not skip to C or D.** Breadth without depth is a question bank with more tabs.

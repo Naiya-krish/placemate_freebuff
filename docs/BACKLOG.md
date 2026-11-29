@@ -47,6 +47,10 @@ they are not lost:
 | `PROBE_ANGLES` is a fixed list of eight facets | A long interview exhausts it and re-uses a facet behind a different opening rather than repeating verbatim | B3 follow-up |
 | Probe rate not queryable in SQL | The decision lives in `interview_turns.assessment` JSON (ADR-019) with no index; a cohort-level "probe rate by dimension" report would need a table or view | B3 follow-up / Phase D |
 | **Ungrounded project probe is labelled as fact, not hypothetical** | When a profile is confirmed but its claims are not yet stated, a project probe is returned `hypothetical: False` — the question reads as if evidence were quoted. Confirmed claims do not reach `InterviewFacts`, so `decide()`'s own no-evidence branch is unreachable. `AGENTS.md` §15 requires the label. Pinned by `test_known_gap_ungrounded_project_probe_is_labelled_as_fact` so it cannot widen silently | B4 (plumbing: carry confirmed claims into `InterviewFacts`) |
+| Per-question coaching quality is unmeasured | Every test runs on the deterministic mock; no real model call was made, and no labelled set exists, so no accuracy figure is claimed | B4 follow-up |
+| Per-question scores are not comparable across rubric versions | `interview_question_scores` stores `prompt_version` but not `rubric_version`, so a score from one rubric cannot be safely compared with another | B4 follow-up |
+| The dashboard per-criterion trend line was in the B4 plan but not built | Per-question data now exists; the chart does not. Feedback page accordion shipped instead | D2 / B4 follow-up |
+| Bank model-answers are rarely used | Interview turns are not attached to `QuestionBank` rows by default, so nearly every model answer is labelled "guidance" rather than "reviewed" | C1 / content work |
 | No per-question evaluation | Whole-interview score only | B4 |
 | No company / JD-driven interview | JD used for resume scoring only | C4 |
 | No placement simulation | `Interview.phase` exists but is unused | C5 |
