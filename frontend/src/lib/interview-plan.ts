@@ -58,6 +58,9 @@ const MIXED: PreviewSection[] = [
   { round: "technical", dimension: "conceptual", depth: "medium" },
   { round: "technical", dimension: "tradeoffs", depth: "medium" },
   { round: "technical", dimension: "debugging", depth: "hard" },
+  // B5: one HR slot per competency (ownership, teamwork, learning).
+  { round: "hr", dimension: "hr_behavioural", depth: "medium" },
+  { round: "hr", dimension: "hr_behavioural", depth: "medium" },
   { round: "hr", dimension: "hr_behavioural", depth: "medium" },
 ];
 
@@ -67,6 +70,7 @@ const PROJECT: PreviewSection[] = [
   { round: "project", dimension: "project_reliability", depth: "hard" },
   { round: "project", dimension: "project_limits", depth: "hard" },
   { round: "technical", dimension: "conceptual", depth: "medium" },
+  { round: "hr", dimension: "hr_behavioural", depth: "medium" },
   { round: "hr", dimension: "hr_behavioural", depth: "medium" },
 ];
 
@@ -79,6 +83,7 @@ const TECHNICAL: PreviewSection[] = [
   { round: "technical", dimension: "security", depth: "hard" },
   { round: "technical", dimension: "debugging", depth: "hard" },
   { round: "hr", dimension: "hr_behavioural", depth: "easy" },
+  { round: "hr", dimension: "hr_behavioural", depth: "easy" },
 ];
 
 const SYSTEM_DESIGN: PreviewSection[] = [
@@ -88,6 +93,7 @@ const SYSTEM_DESIGN: PreviewSection[] = [
   { round: "technical", dimension: "scalability", depth: "hard" },
   { round: "technical", dimension: "system_design", depth: "hard" },
   { round: "technical", dimension: "database_design", depth: "hard" },
+  { round: "hr", dimension: "hr_behavioural", depth: "easy" },
   { round: "hr", dimension: "hr_behavioural", depth: "easy" },
 ];
 

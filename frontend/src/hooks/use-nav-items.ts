@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import {
   BarChart3,
+  BookOpen,
   CalendarClock,
   ClipboardCheck,
   FileText,
@@ -77,6 +78,16 @@ export function useNavItems(role: Role): NavItem[] {
               href: "/dashboard/projects",
               icon: FolderKanban,
               keywords: "project evidence architecture explain",
+            },
+          ]
+        : []),
+      ...(on("HR_DEPTH_ENABLED")
+        ? [
+            {
+              label: t("hr"),
+              href: "/dashboard/hr",
+              icon: BookOpen,
+              keywords: "behavioural star competency story library",
             },
           ]
         : []),

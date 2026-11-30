@@ -728,3 +728,52 @@ export interface VoiceTranscript {
   language: string;
   audio_retained: boolean;
 }
+
+
+// --- B5: competency-based HR depth -----------------------------------------
+
+export interface Competency {
+  key: string;
+  label: string;
+  goal: string;
+  prompts: string[];
+}
+
+export interface HrCompetencies {
+  competencies: Competency[];
+  star_parts: string[];
+}
+
+/** One of the student's own STAR stories. Never generated, never scored. */
+export interface AnswerStory {
+  id: string;
+  competency: string;
+  competency_label: string;
+  title: string;
+  situation: string;
+  task: string;
+  action: string;
+  result: string;
+  // Which STAR parts the deterministic check could NOT find at the last save.
+  star: Record<string, boolean>;
+  missing: string[];
+  approved: boolean;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface StoryLibrary {
+  stories: AnswerStory[];
+  covered: string[];
+  uncovered: string[];
+}
+
+export interface StoryInput {
+  competency: string;
+  title?: string;
+  situation?: string;
+  task?: string;
+  action?: string;
+  result?: string;
+  approved?: boolean;
+}

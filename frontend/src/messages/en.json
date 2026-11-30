@@ -49,7 +49,8 @@
     "mentor": "Mentor console",
     "integrity": "Integrity",
     "toggleTheme": "Toggle theme",
-    "projects": "Projects"
+    "projects": "Projects",
+    "hr": "Behavioural"
   },
   "landing": {
     "badge": "AI placement prep, grounded in your real resume",
@@ -720,5 +721,40 @@
     "synced": "Loaded from your resume",
     "errorTitle": "Let's not guess, then",
     "practiseHint": "Confirm what you actually built, then practise explaining it in a project interview."
+  },
+  "hr": {
+    "title": "Behavioural depth",
+    "subtitle": "Write up your own stories, one per competency, and rehearse them.",
+    "loading": "Loading…",
+    "unavailable": "Behavioural practice is not available yet.",
+    "privacyNote": "These are your own words about your own work. They are never generated, never scored, and never shown to an interviewer.",
+    "competencies": "Competencies",
+    "competenciesHint": "An HR round asks about three of these. A filled circle is covered.",
+    "storyCount": "{count} saved",
+    "builder": "STAR builder",
+    "chooseCompetency": "Choose a competency on the left to start a story.",
+    "titleLabel": "Title",
+    "titlePlaceholder": "e.g. The migration deadline",
+    "save": "Save story",
+    "starAdvisory": "The STAR check is advisory: it looks for the four parts the same way the interview does. You can save a draft with a part missing.",
+    "library": "Your answer library",
+    "libraryHint": "Reuse these before an HR round and after one that went badly.",
+    "emptyTitle": "No stories yet",
+    "emptyBody": "Start with the competency you find hardest. One good story beats five vague ones.",
+    "missing": "Still missing",
+    "complete": "Complete STAR story",
+    "delete": "Delete story",
+    "star": {
+      "situation": "Situation — where and when",
+      "task": "Task — what you were responsible for",
+      "action": "Action — what you personally did",
+      "result": "Result — what actually happened"
+    },
+    "starPlaceholder": {
+      "situation": "When I was… we had…",
+      "task": "I was responsible for…",
+      "action": "So I…",
+      "result": "As a result… (a number or an observable change)"
+    }
   }
 }
