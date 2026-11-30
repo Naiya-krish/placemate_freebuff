@@ -72,6 +72,7 @@ placemate/
 | `routes/integrity.py` | my signals, contest, accommodations, review queue, decisions, report |
 | `routes/gd.py` | group discussion topics, start, turn, end |
 | `routes/projects.py` | **B2** structured project evidence: list, sync, get, confirm/withdraw, delete (all gated by `PROJECT_INTERVIEW_ENABLED`) |
+| `routes/hr.py` | **B5** the behavioural answer library: `GET /hr/competencies`, `GET|POST /hr/stories`, `PATCH|DELETE /hr/stories/{id}` (all gated by `HR_DEPTH_ENABLED`; students only; 404 when off) |
 
 ## Services
 
@@ -82,6 +83,7 @@ placemate/
 | `services/interview_service.py` | interview state machine, question generation, follow-ups, plan/section resolution |
 | `services/interview_planner.py` | deterministic interview plan: focus → ordered sections (round, dimension, depth, slots, probe budget) |
 | `services/project_evidence.py` | **B2** — deterministic project-claim extraction (13 artefacts), weak matches marked `inferred`, completeness/unverified summaries, newline-proof interviewer block |
+| `services/competencies.py` | **B5** — the 8-competency HR taxonomy with reviewed prompts; the deterministic STAR detector (`detect_star`, `missing_star`, `star_trigger`); plan coverage helpers (`covered_competencies`, `next_competency`) and `is_opener`. Pure: no DB, no clock, no model |
 | `services/resume_service.py`, `resume_parser.py` | upload validation, extraction, analysis guard |
 | `services/llm/` | `client` (provider resolution, schema validation), `vertex`, `gemini`, `openai_compat`, `mock`, `resilience` |
 | `services/safety.py` | fencing, injection detection, evidence guard |
@@ -112,6 +114,7 @@ placemate/
 | `/dashboard/resume` | upload, score, diffs |
 | `/dashboard/interviews` | list + start (language, mode) |
 | `/dashboard/projects` | **B2** project evidence: confirm/edit claims per project, coverage, practise |
+| `/dashboard/hr` | **B5** the behavioural answer library: competency list with coverage, STAR builder, the student's own saved stories (advisory STAR check) — needs `HR_DEPTH_ENABLED` |
 | `/interview/[id]`, `/interview/[id]/feedback` | room (text or voice, integrity metadata, **B3** "why this follow-up" chip + hypothetical badge) and report |
 | `/dashboard/roadmap`, `/dashboard/tracks` | roadmap and tracks + bridge builder |
 | `/dashboard/reviews`, `/mentor` | human review request/reveal, mentor console |
@@ -122,8 +125,8 @@ placemate/
 
 Not implemented yet (planned in `EVOLUTION_AUDIT.md` §4, no pages exist):
 `/dashboard/coding`, `/dashboard/learn/[subject]`,
-`/dashboard/companies`, `/dashboard/simulation`, `/dashboard/hr`.
-(`/dashboard/projects` shipped in B2.)
+`/dashboard/companies`, `/dashboard/simulation`.
+(`/dashboard/projects` shipped in B2, `/dashboard/hr` in B5.)
 
 ## Interview prompts and components
 
@@ -137,6 +140,7 @@ Not implemented yet (planned in `EVOLUTION_AUDIT.md` §4, no pages exist):
 | `prompts/v3/question_coaching.md` | **B4** — coach ONE answer: 1–4 rubric keys, each with its own verbatim quote, what was missed, and a stronger answer |
 | `src/components/interview/question-coaching.tsx` | **B4** — per-question accordion on the feedback page: quote per criterion, "coaching only" badge, `bank` vs `guidance` label; renders nothing without data |
 | `tests/test_question_scoring.py` | **B4** — 24 tests, including the value-level invariance of score, readiness and officer output |
+| `tests/test_hr_depth.py` | **B5** — 35 tests: coverage, the STAR detector on real wording, STAR probes in a live round, behavioural (never technical) probe wording, the library's isolation and "never evidence" rule |
 
 ## Commands
 
@@ -159,7 +163,7 @@ make production-check
 python backend/smoke_check.py --base http://127.0.0.1:8011
 ```
 
-## Tables (66)
+## Tables (67)
 
 `colleges`, `users` (roles: student, officer, admin, mentor, faculty),
 `refresh_tokens`, `consents`, `consent_records`, `legal_documents`, `audit_logs`,
@@ -178,7 +182,8 @@ python backend/smoke_check.py --base http://127.0.0.1:8011
 `conduct_reports`, `blocked_pairs`, `assessments`, `assessment_batches`,
 `aptitude_questions`, `coding_problems`, `test_cases`, `assessment_attempts`,
 `code_submissions`, `integrity_signals`, `integrity_flags`, `similarity_checks`,
-`gd_topics`, `gd_sessions`, `project_profiles` (B2).
+`gd_topics`, `gd_sessions`, `project_profiles` (B2), `interview_question_scores` (B4),
+`answer_stories` (B5).
 
 ## Environment variables actually used
 

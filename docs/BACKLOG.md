@@ -13,6 +13,10 @@ Ideas that are **not** in the current slice. Do not build from here without a pr
 | **Real OCR** | `pytesseract` is wired; the Tesseract binary is not shipped. Scanned PDFs fall back to `needs_review`. | S |
 | **Real voice adapters** | Google STT/TTS adapters are written but untested against a live project. | S |
 | **Project claim extraction is keyword-deterministic** | It cannot detect a project described in prose the rules do not recognise; those artefacts stay `not stated` and the student fills them in. A model-assisted extractor is deliberately *not* used (ADR rationale in `services/project_evidence.py`). | M |
+| **STAR detection is a heuristic** | The vocabulary was widened after the B5 live check caught ordinary wording it missed ("I split the work", "I traced it"), but a story that states its outcome in very unusual words can still be flagged as missing a Result. The library check is advisory for this reason; a false "missing Result" in a live round would ask a redundant follow-up. | S |
+| **Only the `mixed` focus covers 3 HR competencies** | `project`, `technical` and `system_design` have two HR slots and spend the rest on technical depth. Raising them would either lengthen every interview or cut a technical section — a product decision, not an engineering one. | M |
+| **The answer library is not offered during an HR round** | Stories are rehearsal material only; nothing wires an approved story into the interview, the room hint, or the feedback screen. `approved` exists and is persisted but is currently unused by any interview path. | M |
+| **Alembic now uses `resolved_database_url`** | Fixed in B5 (it used the raw URL, so a relative SQLite path could migrate a different file than the API read). Whoever adds the next migration should keep it that way. | done |
 | **Project profiles are per-resume** | A profile is tied to one resume; there is no merge across versions. Re-uploading a resume produces a fresh set of unconfirmed profiles. | S |
 | **No "project deleted" tombstones** | A deleted profile is recreated (unconfirmed) on the next `GET /projects`. A dismissed-forever state needs a column. | S |
 | **Judge0 in CI** | Sandbox containment tests run against the mock; the Judge0 path needs its own integration test on a machine with Docker. | M |
@@ -51,7 +55,9 @@ they are not lost:
 | Per-question scores are not comparable across rubric versions | `interview_question_scores` stores `prompt_version` but not `rubric_version`, so a score from one rubric cannot be safely compared with another | B4 follow-up |
 | The dashboard per-criterion trend line was in the B4 plan but not built | Per-question data now exists; the chart does not. Feedback page accordion shipped instead | D2 / B4 follow-up |
 | Bank model-answers are rarely used | Interview turns are not attached to `QuestionBank` rows by default, so nearly every model answer is labelled "guidance" rather than "reviewed" | C1 / content work |
-| No per-question evaluation | Whole-interview score only | B4 |
+| No per-question evaluation | Whole-interview score only | B4 ✅ |
+| ~~HR round is two generic questions with no coverage check~~ | **B5 done** — 8-competency taxonomy, a distinct competency per HR slot, STAR probing, `/dashboard/hr` library | B5 ✅ |
+| `next_competency` is unused by the interview path | Coverage comes from the plan's section order; the helper is tested and kept for a future adaptive picker | B5 follow-up |
 | No company / JD-driven interview | JD used for resume scoring only | C4 |
 | No placement simulation | `Interview.phase` exists but is unused | C5 |
 | Admin UI missing for content gate, settings, queues, anchors | API exists, page does not | D1 |

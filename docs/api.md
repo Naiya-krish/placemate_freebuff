@@ -124,6 +124,43 @@ security, error_handling, deployment, testing, performance, limitations, tradeof
 "weak match") or `student` (only after the owner confirmed). Cross-college, co-tenant and
 cross-resume reads are all **404**. A missing resume is a 404 with a helpful detail.
 
+## HR — the behavioural answer library (B5)
+
+All four routes require **`HR_DEPTH_ENABLED`**; with the flag off they return **404** (not 403),
+so an off feature cannot be enumerated. `/hr/competencies` is readable by any signed-in user;
+the three story routes are **student only** (an officer gets 403). Every story query filters
+`college_id` **and** `user_id`, so another student's story is a 404, never a 403.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/hr/competencies` | The 8-competency taxonomy (`key`, `label`, `goal`, `prompts`) plus `star_parts` — the same list the interview plans from |
+| GET | `/hr/stories` | The caller's own stories, plus `covered` and `uncovered` competency keys |
+| POST | `/hr/stories` | `{competency, title?, situation?, task?, action?, result?, approved?}`. `competency` is validated against the taxonomy (unknown → 422). `missing` is recomputed by the deterministic STAR detector |
+| PATCH | `/hr/stories/{id}` | Any subset of the STAR parts, `title` or `approved`. `missing` is recomputed on every edit |
+| DELETE | `/hr/stories/{id}` | Owner only |
+
+```json
+{
+  "id": "...",
+  "competency": "teamwork",
+  "competency_label": "Collaboration and conflict",
+  "title": "The demo week",
+  "situation": "Our final-year project demo was two days away and a teammate fell ill.",
+  "task": "",
+  "action": "I split the remaining work, took the deployment myself and ran a rehearsal.",
+  "result": "",
+  "star": {"situation": true, "task": false, "action": true, "result": false},
+  "missing": ["result"],
+  "approved": false,
+  "created_at": "2026-11-30T...",
+  "updated_at": "2026-11-30T..."
+}
+```
+
+`missing` is **advisory**: an incomplete draft is saved and shown as incomplete, not rejected. A
+story is the student's own words and is **never** used as interview evidence. If the migration
+has not been applied the routes return **503 `migrations_pending`**, not a 500.
+
 ## Interviews
 
 | Method | Path | Auth | Notes |

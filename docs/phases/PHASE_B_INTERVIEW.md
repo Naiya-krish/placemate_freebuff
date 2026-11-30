@@ -1,6 +1,6 @@
 # Phase B — The Differentiator: a real technical and project interviewer
 
-> **State:** 🟡 **Started — 2 of 5 slices complete (B1, B2 — B2 behind a flag, off by default)**
+> **State:** 🟢 **Complete — 5 of 5 slices (B1–B5, every one behind a flag that defaults off)**
 > **Purpose:** `AGENTS.md` §15 names *realistic, adaptive, project-based technical interviews* as the
 > signature feature. Phases 1–2 built the interview **lifecycle**; this phase builds the interview
 > **intellect**.
@@ -33,8 +33,8 @@ Measured against `AGENTS.md` §15, before Phase B:
 B1 ✅  structure   "we will examine architecture, then data, then reliability"
 B2 ✅  material    "…and this is what the student claims about *their* project"
 B3 ✅  intellect   "…and here is why that claim looks unsupported"
-B4     feedback    "…and here is precisely which answer lost points"
-B5     HR depth    "…and this is what a behavioural round should actually test"
+B4 ✅  feedback    "…and here is precisely which answer lost points"
+B5 ✅  HR depth    "…and this is what a behavioural round should actually test"
 ```
 
 **Dependency:** `B1 ✅ → B2 ✅ → B3 ✅ → B4`, with `B5` after B1+B3.
@@ -409,14 +409,79 @@ cheap model call per answered question, which is why the flag ships off.
 
 ---
 
-## 7. B5 — HR and behavioural depth — ⚪ **NOT STARTED**
+## 7. B5 — HR and behavioural depth — ✅ **DELIVERED (behind a flag)**
 
-> **Status:** class 2 (2 generic questions) · **Deps:** B1 ✅, B3 · **Complexity:** S · Priority P4
+> **Flag:** `HR_DEPTH_ENABLED` — **off by default.** Off collapses HR back to one section with
+> the slots summed (`_collapse_hr`), so the off-state keeps B4's plan shape byte for byte.
+> **Deps:** B1 ✅, B3 ✅ · **Complexity:** S · **Priority:** P4 · **Verified:** 2026-11-30
+> **ADR:** [ADR-021](../adr/021-b5-competency-coverage.md)
 
-* `/dashboard/hr` — competency list, STAR builder, answer library.
-* Competency taxonomy in the bank; STAR probing via B3.
-* **Acceptance:** an HR round covers ≥ 3 competencies with STAR probing; no duplicate "tell me about
-  yourself".
+**What it does.** Before B5 the HR round was one section, two generic questions, drawn from a
+flat list. Both slots could land on the same theme and the round still looked complete, and no
+HR answer was ever probed for structure. B5 makes two things explicit and testable:
+
+1. **Competency coverage is plan data.** Eight competencies (`services/competencies.py`), each
+   with reviewed prompts; `build_plan` puts a **distinct** `competency` on every HR section, so
+   "an HR round covers ≥ 3 competencies" is a property of the persisted plan, assertable without
+   a model.
+2. **STAR is checked by code, not by the classifier.** `detect_star` / `missing_star` /
+   `star_trigger` are pure functions shared by the interview and the answer library. A behavioural
+   answer with no Result earns a `missing_result` probe; no Action earns `missing_action`; both get
+   their own behavioural wording.
+3. **The answer library** — `/dashboard/hr`: the competency list with coverage, a STAR builder, and
+   the student's own saved stories. Private, never generated, **never used as interview evidence**.
+
+**Design decisions** (full reasoning in `docs/adr/021-b5-competency-coverage.md`):
+
+| # | Decision | Why |
+| --- | --- | --- |
+| 1 | Coverage lives in the plan, not in a model promise | A model cannot re-theme a round it never chose; the test reads the plan document |
+| 2 | STAR is deterministic and overrides a weaker classifier trigger inside an HR section | A fluent answer can read as substantive while saying nothing that happened |
+| 3 | Result before Action | "What happened?" is the more useful follow-up than "what did you do?" |
+| 4 | The library is advisory and never interviewer evidence | It is the student's own words about their own life; the check coaches, it does not gate |
+| 5 | Flag off → 404, not 403 | A disabled feature must not be enumerable |
+
+**Files:** `services/competencies.py` (new), `services/interview_planner.py` (competency per HR
+section, `_collapse_hr`, `PLAN_VERSION b1.3`), `services/probing.py` (`missing_result` /
+`missing_action` triggers, STAR override, behavioural probe wording and angles), `services/
+interview_service.py` (facts carry `competency`/`answer`/`hr_depth`), `models/story.py` (new),
+`api/routes/hr.py` (new), `api/router.py`, `schemas/ai.py`, `core/config.py` + `core/flags.py` +
+`.env.example`, `prompts/v3/answer_assessment.md` + `interview_probe.md`, `services/llm/mock.py`,
+`alembic/versions/b5d81f3c2a44_answer_stories.py` (new), `scripts/seed_questions.py`;
+frontend `app/dashboard/hr/page.tsx` (new), `lib/types.ts`, `lib/interview-plan.ts`,
+`hooks/use-nav-items.ts`, `messages/{en,hi,bn}.json`.
+
+**Defects found while completing it:**
+
+| # | Defect | Found by |
+| --- | --- | --- |
+| 1 | **`_thread_depth` never reset at a section boundary** — once any earlier section had probed, every later section's first answer saw `thread_depth >= MAX_THREAD_DEPTH` and could never be probed. A **B3 bug**, latent since B3 | a B5 diagnostic printing `declined_because` |
+| 2 | `_section_by_dimension` matched `(round, dimension)` only; all HR slots share `hr_behavioural`, so it always returned the first — wrong competency | reading the code after #1 |
+| 3 | `INTERVIEW_PER_QUESTION_SCORES` missing from `FLAG_DEFAULTS` (a **B4** gap) | `test_flag_table_covers_every_declared_boolean` |
+| 4 | The STAR detector missed ordinary story wording ("I split the work", "I traced it", "our final-year project was…") | the **live UI check** |
+| 5 | `missing_star` reported `situation` and `task` separately, so a complete story still said "missing: task" | the **live UI check** |
+| 6 | A behavioural probe could carry technical wording / a technical angle ("one example from the code", "if you rebuilt it") | the **live HR round** |
+| 7 | Alembic used the raw SQLite URL while the API used the anchored one — `alembic upgrade` and the server could migrate two different files | preparing the live check |
+
+**Acceptance:**
+
+| Criterion | Evidence |
+| --- | --- |
+| An HR round covers ≥ 3 competencies | `test_the_mixed_focus_meets_the_three_competency_acceptance_bar`; live room announced `ownership`, `teamwork`, `learning` |
+| STAR probing fires on a no-Result answer | `test_a_behavioural_answer_missing_a_result_gets_a_probe_in_a_live_round`; live HR round gave 3 `missing_result` probes |
+| A behavioural probe never reads technical | `test_a_behavioural_probe_never_reads_like_a_technical_one`, `test_a_star_probe_is_never_written_as_a_technical_one`; live round had zero technical-worded HR questions |
+| No duplicate "tell me about yourself" | `test_no_plan_schedules_the_generic_opener_twice` |
+| The library is private and never evidence | tenant-isolation, owner-only and "never used" tests in `tests/test_hr_depth.py` |
+| Flag off = pre-B5 shape | `test_flag_off_collapses_hr_back_to_the_pre_b5_shape` |
+| Live UI, dark / light / 390 px | verified 2026-11-30: 8 competencies, `0/8` → save shows "Still missing: result" → add result shows "Complete STAR story" → delete works; 1 header / 2 navs; no overflow at 390 px |
+
+**Known limits:** only the `mixed` focus covers ≥ 3 competencies — `project`, `technical` and
+`system_design` spend their slots on technical depth and cover **2** (by design; the acceptance
+bar is met by the default focus). STAR detection is heuristic — conservative and now tested on
+real wording, but a story stating its outcome very unusually may still be flagged. Probe wording
+quality is unmeasured (mock provider only). The library is not yet offered *during* an HR round;
+stories are rehearsal material only. `next_competency` is unused by the interview path (coverage
+comes from the plan's section order); it is tested and kept for future use.
 
 ---
 
@@ -428,9 +493,9 @@ cheap model call per answered question, which is why the flag ships off.
 | B2 Project evidence | ✅ | 3 → **1 behind flag** | 65 backend + 12 frontend |
 | B3 Adaptive probing | ✅ | 2 → **1 behind flag** | 62 backend + 5 frontend |
 | B4 Per-question eval | ✅ | 5 → **1 behind flag** | 24 backend + 8 frontend |
-| B5 HR depth | ⚪ Next | 2 → — | — |
+| B5 HR depth | ✅ | 2 → **1 behind flag** | 35 backend + 4 frontend |
 
-**Phase B is 80% complete (4 of 5).**
+**Phase B is complete (5 of 5).** Every slice ships behind a flag that defaults to off.
 
 ---
 
@@ -439,6 +504,8 @@ cheap model call per answered question, which is why the flag ships off.
 1. ~~**B2** — structured project evidence.~~ ✅ Done; unblocked B3.
 2. ~~**B3** — substance-based probing.~~ ✅ Done; closes R3, makes the differentiator real.
 3. ~~**B4** — per-question feedback.~~ ✅ Done; turns a number into coaching.
-4. **B5** — HR depth. Lower priority (P4).
+4. ~~**B5** — HR depth.~~ ✅ Done; competency coverage and STAR probing, behind `HR_DEPTH_ENABLED`.
 
-**Do not skip to C or D.** Breadth without depth is a question bank with more tabs.
+**Phase B is closed. Next: C1** (coding and DSA platform), and only after the Phase-B flags have
+been exercised together in a real environment. **Do not skip to C or D** while a Phase-B flag
+has never run with the others on.

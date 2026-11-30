@@ -50,8 +50,14 @@ Revision chain (single head):
   → c2d5f8b13e46  B3  interviews.followup_depth|followup_plan,
                        interview_turns.assessment|dimension   (read/written by services/probing.py)
   → e4a9c1f7d2b8  B2  project_profiles
-  → b4c7e2a91f03  B4  interview_question_scores (coaching only)  (current head)
+  → b4c7e2a91f03  B4  interview_question_scores (coaching only)
+  → b5d81f3c2a44  B5  answer_stories (the student's own STAR stories)  (current head)
 ```
+
+> **Alembic uses `settings.resolved_database_url`, not the raw `DATABASE_URL`.** A relative SQLite
+> path is otherwise resolved against the working directory, so `alembic` run from `backend/` and
+> the API started from the repo root would migrate **two different files** (the B4 handoff hit
+> this). Keep it as it is when adding migrations.
 
 Every revision is additive and every NOT NULL column carries a `server_default`, so a populated
 database upgrades without a backfill. **A revision id names its slice and is never reused** — see
@@ -104,6 +110,21 @@ aggregate read only those. Nothing in this table is ever summed into a score. Se
 With `INTERVIEW_PER_QUESTION_SCORES` off, no rows are written and the feedback payload carries
 `question_scores: []`.
 
+### B5: `answer_stories` — the student's own words, never evidence
+
+One row per STAR story the student writes (`college_id`, `user_id`, `competency`, `title`,
+`situation`, `task`, `action`, `result`, `missing`, `approved`).
+
+**The rule that must not bend:** a story is **never used as interview evidence**. It is private
+rehearsal material; nothing in the interview path reads this table. `missing` is recomputed from
+the shared deterministic detector (`services.competencies.missing_star`) on every save, and is
+**advisory** — a draft may be saved incomplete and the UI shows what is missing rather than
+refusing it. `approved` is persisted for a future feature that would offer a story during an HR
+round; today nothing reads it, and the docs say so. See
+[ADR-021](adr/021-b5-competency-coverage.md).
+
+With `HR_DEPTH_ENABLED` off the router is not mounted, so the four `/hr/*` routes 404.
+
 ## Indexing notes
 
 - `users (college_id, role)` and `users (college_id, lower(email))` support login and
@@ -114,6 +135,8 @@ With `INTERVIEW_PER_QUESTION_SCORES` off, no rows are written and the feedback p
 - `refresh_tokens (token_hash)` unique; expiry cleanup is a scheduled ARQ job.
 - `project_profiles` indexes `college_id`, `user_id`, `resume_id` and `(resume_id, ordinal)`: every
   read filters the tenant **and** the owner, and the list endpoint reads one resume in order.
+- `answer_stories` indexes `college_id`, `user_id` and `competency`: every read filters tenant **and**
+  owner; the library groups by competency.
 
 ## Data lifecycle
 

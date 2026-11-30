@@ -72,22 +72,21 @@ gap analysis and the prioritised, dependency-aware slice plan are in
 A4 (one nav list for sidebar / mobile / ⌘K) and A5 (scoring on the ARQ queue) are all
 merged behind passing tests. No student-facing flag default changed.
 
-**B1 (interview plan and technical-dimension coverage) is built** behind
-`INTERVIEW_PLAN_ENABLED`, **off by default**: four focuses, ordered sections with a
-dimension, depth and probe budget, a persisted `interviews.plan`, web focus selector and
-plan preview, and a current-dimension chip in the room.
+**B1 (interview plan), B2 (structured project evidence), B3 (adaptive probing), B4 (per-question
+evaluation) and B5 (HR and behavioural depth) are all built** — Phase B is complete. Every slice sits
+behind a flag that is off by default (`INTERVIEW_PLAN_ENABLED`, `PROJECT_INTERVIEW_ENABLED`,
+`INTERVIEW_PROBING_ENABLED`, `INTERVIEW_PER_QUESTION_SCORES`, `HR_DEPTH_ENABLED`).
 
 Remaining phases:
 
-- **Phase B** — structured project evidence, **adaptive probing on answer substance**,
-  per-question evaluation, HR depth.
 - **Phase C** — coding/DSA platform, core CS learning, aptitude topics, company and JD
   preparation, complete placement simulation.
 - **Phase D** — admin content-gate UI, officer dimension drill-down, MFA enrolment UI,
   CI hardening, roadmap fed by interview weaknesses.
 
-**Next slice: B2 — structured project evidence.** See `docs/FIRST_SLICE.md` for why, and
-for its acceptance criteria and tests.
+**Next slice: C1 — coding and DSA platform v1**, which is blocked on Judge0 being verified in CI
+(or a documented, repeatable local verification); C3 (aptitude topic practice) is the unblocked
+fallback. See `docs/ROADMAP.md` for the dependency chain.
 
 ## 4. Milestones & slices
 

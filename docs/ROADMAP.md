@@ -1,6 +1,6 @@
 # PlaceMate — Prioritised, Dependency-Aware Development Roadmap
 
-> **Date:** 2026-11-18 · last updated **2026-11-23 (B2 shipped)** · **Companion to:** [`AUDIT_REPORT.md`](AUDIT_REPORT.md) ·
+> **Date:** 2026-11-18 · last updated **2026-11-30 (B5 shipped — Phase B complete)** · **Companion to:** [`AUDIT_REPORT.md`](AUDIT_REPORT.md) ·
 > [`RISKS.md`](RISKS.md) · [`FIRST_SLICE.md`](FIRST_SLICE.md) · [`phases/PHASE_B_INTERVIEW.md`](phases/PHASE_B_INTERVIEW.md)
 > **Authority:** `AGENTS.md` one-slice-at-a-time workflow.
 
@@ -78,9 +78,9 @@ Ships first because nothing else is reliable while the working tree is one `git 
 
 ## Phase B — The differentiator: a real technical and project interviewer
 
-`AGENTS.md` §15 names this the signature feature. **B1, B2 and B3 are built** (behind
-`INTERVIEW_PLAN_ENABLED`, `PROJECT_INTERVIEW_ENABLED` and `INTERVIEW_PROBING_ENABLED`, all default
-off); B4–B5 complete it.
+`AGENTS.md` §15 names this the signature feature. **B1, B2, B3, B4 and B5 are built** (behind
+`INTERVIEW_PLAN_ENABLED`, `PROJECT_INTERVIEW_ENABLED`, `INTERVIEW_PROBING_ENABLED`,
+`INTERVIEW_PER_QUESTION_SCORES` and `HR_DEPTH_ENABLED`, all default off). **Phase B is complete.**
 
 ### B1. Interview plan and dimension coverage — **M** ✅ *built behind flag*
 * **Priority:** P1 · **Status:** 2 (works; needs substance probing from B3)
@@ -135,20 +135,28 @@ off); B4–B5 complete it.
 * **Not delivered in B4:** the dashboard per-criterion trend line — recorded in `docs/BACKLOG.md`
 * `services/question_scoring.py`, `v3/question_coaching.md`, `docs/adr/020-b4-coaching-scores.md`
 
-### B5. HR / behavioural depth — **S**
-* **Priority:** P4 (after the P1 block) · **Status:** 2 · **Deps:** B1 ✅, B3 ✅ · **Next slice**
-* **Frontend:** `/dashboard/hr` — competency list, STAR builder, answer library. Reuse `Card`, `Tabs`.
-* **Backend:** competency taxonomy in the bank; STAR probing via B3
-* **Acceptance:** an HR round covers ≥3 competencies with STAR probing; no duplicate "tell me about
-  yourself"
-* **Tests:** competency-coverage test; STAR-trigger test
+### B5. HR / behavioural depth — **S** — ✅ **DELIVERED**
+* **Priority:** P4 (after the P1 block) · **Status:** **1 behind flag** (`HR_DEPTH_ENABLED`, default
+  off) · **Deps:** B1 ✅, B3 ✅ · **Verified:** 2026-11-30
+* **Delivered:** an 8-competency taxonomy with reviewed prompts; a **distinct competency on every HR
+  slot** in the plan (`PLAN_VERSION b1.3`, `_collapse_hr` keeps the flag-off shape); a deterministic
+  STAR detector shared by the interview and the library; `missing_result` / `missing_action` triggers
+  that override a weaker classifier trigger inside an HR section; behavioural probe wording and
+  angles; `/dashboard/hr` — competency list with coverage, STAR builder, the student's own stories
+* **Acceptance met:** the default (`mixed`) focus covers ≥ 3 competencies with STAR probing; the
+  generic opener is never asked twice; the library is private and never interviewer evidence
+* **Known limits:** only `mixed` covers 3 competencies (`project`, `technical`, `system_design` cover
+  2, by design); STAR detection is heuristic (widened after the live check caught ordinary wording
+  it missed); probe wording quality unmeasured (mock provider only); the library is not yet offered
+  during an HR round
+* `services/competencies.py`, `models/story.py`, `api/routes/hr.py`, `docs/adr/021-b5-competency-coverage.md`, `docs/B5_SLICE_REPORT.md`
 
 ---
 
 ## Phase C — Breadth of preparation
 
-### C1. Coding and DSA platform v1 — **L**
-* **Priority:** P2 · **Status:** 2 · **Deps:** A-phase
+### C1. Coding and DSA platform v1 — **L** — **next slice**
+* **Priority:** P2 · **Status:** 2 · **Deps:** A-phase, **and Phase B complete ✅**
 * **Frontend:** `/dashboard/coding` — topic tree, difficulty ladder, problem page (statement,
   editor, run, submit, hints), progress. Reuse `coding-playground.tsx`.
 * **Backend:** `coding_topics` (parent/child), problem metadata (`tags`, `hint_ladder`, `editorial`),
@@ -254,7 +262,7 @@ A1 (commit)  ──┬─► A2 (docs/ADR) ──► A3 (flags) ──► A4 (na
 
 B1 (plan, DONE) ──► B2 (project evidence, DONE) ──► B3 (adaptive probing) ──► B4 (per-question eval)
                                                        │                        │
-                                                       ├─► B5 (HR depth)         ├─► D2 (officer depth)
+                                                       ├─► B5 (HR depth, DONE)  ├─► D2 (officer depth)
                                                        │                         └─► D3 (roadmap)
                                                        └─► C4 (company/JD)
 
@@ -263,7 +271,8 @@ C3 (aptitude) ─┐
 C4 (company)  ─┴─► C5 (placement simulation)
 ```
 
-**Critical path to the differentiator:** `B1 ✅ → B2 ✅ → B3 ✅ → B4`.
+**Critical path to the differentiator:** `B1 ✅ → B2 ✅ → B3 ✅ → B4 ✅` — **reached; Phase B complete.**
+The critical path now moves to breadth: `C1 → C2`.
 
 ---
 
@@ -274,10 +283,12 @@ C4 (company)  ─┴─► C5 (placement simulation)
 | 1 | **A1** | One `git clean` away from losing two security fixes |
 | 2 | **B2** ✅ | Highest-value feature work; the project-interview half of the differentiator |
 | 3 | **B3** ✅ | Makes "adaptive" true rather than over-claimed |
-| 4 | **B4** — **next** | Turns scores into actionable feedback |
-| 5 | A2, A3, A4, A5, D1, D4 | Correctness and operations, in parallel where safe |
-| 6 | C1 → C2, C3, C4, C5 | Breadth once depth is real |
-| 7 | D2, D3, E1, E2 | Analytics and collaboration polish |
+| 4 | **B4** ✅ | Turns scores into actionable feedback |
+| 5 | **B5** ✅ | Closes Phase B: competency coverage and STAR probing in HR |
+| 6 | **C1** — **next** | Breadth begins; blocked on Judge0 verification (C3 is the unblocked fallback) |
+| 7 | A2, A3, A4, A5, D1, D4 | Correctness and operations, in parallel where safe |
+| 8 | C2, C3, C4, C5 | The rest of breadth |
+| 9 | D2, D3, E1, E2 | Analytics and collaboration polish |
 
 > A1 and B2 are deliberately interleaved: commit **first** (minutes of work, removes the
 > highest-severity risk), then build the next feature.
