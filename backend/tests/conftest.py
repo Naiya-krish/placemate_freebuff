@@ -44,6 +44,9 @@ os.environ["INTERVIEW_PROBING_ENABLED"] = "true"
 # B4: per-question coaching. Its invariants (never moves the score, never reaches
 # readiness) are asserted explicitly, with the on/off pair compared on values.
 os.environ["INTERVIEW_PER_QUESTION_SCORES"] = "true"
+# B5: competency-based HR depth. Its guarantees (>= 3 distinct competencies, STAR probing,
+# no repeated opener) are asserted explicitly, and the off-state has its own test.
+os.environ["HR_DEPTH_ENABLED"] = "true"
 os.environ["API_PUBLIC_URL"] = "http://localhost:8000"
 os.environ["FRONTEND_URL"] = "http://localhost:3000"
 

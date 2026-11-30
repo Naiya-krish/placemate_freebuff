@@ -379,6 +379,9 @@ EXPECTED_SPECS: dict[str, list[tuple[str, str, str]]] = {
         ("technical", "conceptual", "medium"),
         ("technical", "tradeoffs", "medium"),
         ("technical", "debugging", "hard"),
+        # B5: one HR section per competency, so the preview must show all three.
+        ("hr", "hr_behavioural", "medium"),
+        ("hr", "hr_behavioural", "medium"),
         ("hr", "hr_behavioural", "medium"),
     ],
     "project": [
@@ -387,6 +390,7 @@ EXPECTED_SPECS: dict[str, list[tuple[str, str, str]]] = {
         ("project", "project_reliability", "hard"),
         ("project", "project_limits", "hard"),
         ("technical", "conceptual", "medium"),
+        ("hr", "hr_behavioural", "medium"),
         ("hr", "hr_behavioural", "medium"),
     ],
     "technical": [
@@ -398,6 +402,7 @@ EXPECTED_SPECS: dict[str, list[tuple[str, str, str]]] = {
         ("technical", "security", "hard"),
         ("technical", "debugging", "hard"),
         ("hr", "hr_behavioural", "easy"),
+        ("hr", "hr_behavioural", "easy"),
     ],
     "system_design": [
         ("project", "project_architecture", "medium"),
@@ -406,6 +411,7 @@ EXPECTED_SPECS: dict[str, list[tuple[str, str, str]]] = {
         ("technical", "scalability", "hard"),
         ("technical", "system_design", "hard"),
         ("technical", "database_design", "hard"),
+        ("hr", "hr_behavioural", "easy"),
         ("hr", "hr_behavioural", "easy"),
     ],
 }

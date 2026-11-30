@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 from app.db.session import SessionLocal  # noqa: E402
 from app.models.question import QuestionBank  # noqa: E402
+from app.services.competencies import COMPETENCIES  # noqa: E402
 from app.services.embeddings import embed_text  # noqa: E402
 
 QUESTIONS: list[dict[str, object]] = [
@@ -140,7 +141,10 @@ QUESTIONS: list[dict[str, object]] = [
         "ideal_answer": "Problem validation, success metric, guardrail metric, experiment design and rollback plan.",
         "key_points": ["success metric", "guardrail", "experiment"],
     },
-    # --- HR / behavioural ---
+    # --- HR / behavioural (B5) ---------------------------------------------------
+    # The prompts are the competency taxonomy in ``services/competencies.py``, so the
+    # round can be grounded in reviewed bank rows rather than generated questions.
+    # The generic opener stays as an optional warm-up; it is never asked twice.
     {
         "role": "general",
         "topic": "hr",
@@ -149,47 +153,26 @@ QUESTIONS: list[dict[str, object]] = [
         "ideal_answer": "Present, relevant evidence, motivation and a forward-looking close.",
         "key_points": ["relevance", "evidence", "motivation"],
     },
-    {
-        "role": "general",
-        "topic": "hr",
-        "difficulty": "medium",
-        "prompt": "Describe a time you disagreed with a teammate. How did you resolve it?",
-        "ideal_answer": "Situation, the other view, the data you used, the resolution and the relationship afterwards.",
-        "key_points": ["conflict", "listening", "resolution", "reflection"],
-    },
-    {
-        "role": "general",
-        "topic": "hr",
-        "difficulty": "medium",
-        "prompt": "Tell me about a deadline you nearly missed. What did you change afterwards?",
-        "ideal_answer": "Ownership, early escalation, prioritisation and a concrete process change.",
-        "key_points": ["ownership", "escalation", "prioritisation", "learning"],
-    },
-    {
-        "role": "general",
-        "topic": "hr",
-        "difficulty": "medium",
-        "prompt": "Where do you want to be in three years, and what will you do in your first month here?",
-        "ideal_answer": "Realistic ambition, learning plan and a contribution to the team.",
-        "key_points": ["growth", "learning", "contribution"],
-    },
-    {
-        "role": "general",
-        "topic": "hr",
-        "difficulty": "hard",
-        "prompt": "Tell me about feedback that changed how you work.",
-        "ideal_answer": "Specific feedback, honest reaction, a change in behaviour and the observed result.",
-        "key_points": ["feedback", "self-awareness", "behaviour change"],
-    },
-    {
-        "role": "general",
-        "topic": "hr",
-        "difficulty": "medium",
-        "prompt": "Why should we hire you over another candidate with similar skills?",
-        "ideal_answer": "Differentiated evidence, not adjectives: ownership, learning speed, impact.",
-        "key_points": ["differentiation", "evidence", "impact"],
-    },
 ]
+
+# One row per competency prompt, so the bank covers the whole taxonomy.
+_HR_COMPETENCY_ROWS: list[dict[str, object]] = [
+    {
+        "role": "general",
+        "topic": "hr",
+        "difficulty": "medium",
+        "prompt": prompt,
+        "ideal_answer": (
+            "A specific situation, what the candidate was responsible for, what they "
+            "personally did, and the observable result."
+        ),
+        "key_points": ["situation", "task", "action", "result"],
+    }
+    for competency in COMPETENCIES
+    for prompt in competency.prompts
+]
+
+QUESTIONS.extend(_HR_COMPETENCY_ROWS)
 
 
 def main() -> int:

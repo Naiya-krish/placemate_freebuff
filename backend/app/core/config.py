@@ -56,6 +56,8 @@ FLAG_DEFAULTS: dict[str, bool] = {
     # Phase B — the differentiator. Each slice ships dark.
     "PROJECT_INTERVIEW_ENABLED": False,
     "INTERVIEW_PROBING_ENABLED": False,
+    "INTERVIEW_PER_QUESTION_SCORES": False,
+    "HR_DEPTH_ENABLED": False,
     # Content/execution switches that were previously invisible in /config.
     "CONTENT_GATE_ENABLED": True,
     "JUDGE0_ENABLED": False,
@@ -227,7 +229,13 @@ class Settings(BaseSettings):
     interview_probing_enabled: bool = False
     # Phase B4: per-question coaching on the feedback screen. Off = no extra model
     # calls and no interview_question_scores rows. Never affects the scored result.
+    # Named *_enabled like every other flag: the flag-integrity test (and /config)
+    # enumerate flags by that suffix, so a flag named otherwise would be invisible to
+    # the kill-switch table while still being a real switch.
     interview_per_question_scores: bool = False
+    # Phase B5: competency-based HR depth (distinct competency per HR slot, STAR probing,
+    # answer library). Off = the pre-B5 single hr_behavioural section.
+    hr_depth_enabled: bool = False
 
     # Calibration / content gate
     calibration_passed: bool = False

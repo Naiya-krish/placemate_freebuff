@@ -33,8 +33,15 @@ def test_flag_table_covers_every_declared_boolean() -> None:
     # explicitly: scoring_async_enabled is a deployment/ops choice, not a feature
     # a student could be shown.
     FLAG_INFRA_SWITCHES = {"scoring_async_enabled"}
-    declared = {f for f in Settings.model_fields if f.endswith("_enabled")} - FLAG_INFRA_SWITCHES
-    assert declared == {name.lower() for name in FLAG_NAMES}
+    # Flags whose *name* does not end in _enabled but which are real, exposed switches.
+    # INTERVIEW_PER_QUESTION_SCORES predates the suffix convention and is already shipped
+    # under that name in .env.example, so it is listed here rather than renamed.
+    ODDLY_NAMED_FLAGS = {"interview_per_question_scores"}
+    declared = {
+        f for f in Settings.model_fields if f.endswith("_enabled") or f in ODDLY_NAMED_FLAGS
+    } - FLAG_INFRA_SWITCHES
+    names = {name.lower() for name in FLAG_NAMES}
+    assert declared == names
 
 
 def test_intentionally_on_defaults_are_preserved() -> None:

@@ -777,10 +777,12 @@ def test_probe_budget_is_never_exceeded(client: TestClient, db) -> None:
     db.expire_all()
     interview = db.get(Interview, uuid.UUID(interview_id))
     plan = interview.plan or {}
-    budgets = {
-        (section["round"], section["dimension"]): int(section["probe_budget"])
-        for section in plan.get("sections", [])
-    }
+    # B5: several HR sections share (round, dimension) with different competencies, so the
+    # budget key must match how the engine spends it - summed per section key, not last-wins.
+    budgets: dict[tuple[str, str], int] = {}
+    for section in plan.get("sections", []):
+        key = (section["round"], section["dimension"])
+        budgets[key] = budgets.get(key, 0) + int(section["probe_budget"])
     # Count probes per (round, dimension) and compare with the declared budget.
     spent: dict[tuple[str, str], int] = {}
     for turn in (

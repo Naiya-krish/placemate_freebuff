@@ -1235,7 +1235,7 @@ def test_migration_applies_on_empty_and_populated_database(tmp_path) -> None:
     tables = {r[0] for r in con.execute("select name from sqlite_master where type='table'")}
     assert "project_profiles" in tables
     version = con.execute("select version_num from alembic_version").fetchone()[0]
-    assert version == "b4c7e2a91f03"
+    assert version == "b5d81f3c2a44"
     con.close()
 
     # Case B: downgrade, seed a parent row, upgrade again -> row preserved and the
@@ -1294,6 +1294,9 @@ def test_migration_applies_on_empty_and_populated_database(tmp_path) -> None:
         "model_answer_source",
         "status",
     } <= question_cols
+    # B5's answer library arrives with its own revision and is additive.
+    story_cols = {r[1] for r in con.execute("pragma table_info(answer_stories)")}
+    assert {"college_id", "user_id", "competency", "situation", "result", "approved"} <= story_cols
     con.close()
 
 
@@ -1442,8 +1445,9 @@ def test_revision_graph_is_linear_with_b4_on_top() -> None:
 
     backend = Path(__file__).resolve().parents[1]
     script = ScriptDirectory.from_config(Config(str(backend / "alembic.ini")))
-    assert script.get_heads() == ["b4c7e2a91f03"]
+    assert script.get_heads() == ["b5d81f3c2a44"]
     chain = {rev.revision: rev.down_revision for rev in script.walk_revisions()}
+    assert chain["b5d81f3c2a44"] == "b4c7e2a91f03"
     assert chain["b4c7e2a91f03"] == "e4a9c1f7d2b8"
     assert chain["e4a9c1f7d2b8"] == "c2d5f8b13e46"
     assert chain["c2d5f8b13e46"] == "b1c4e7a90d21"

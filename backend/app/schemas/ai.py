@@ -127,6 +127,9 @@ PROBE_TRIGGERS: tuple[str, ...] = (
     "internal_consistency",
     "off_topic",
     "shallow",
+    # B5 - behavioural answers missing their STAR outcome or action.
+    "missing_result",
+    "missing_action",
     "none",
 )
 

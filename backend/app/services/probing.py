@@ -35,6 +35,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.services.competencies import star_trigger
+
 logger = logging.getLogger(__name__)
 
 # --- vocabulary --------------------------------------------------------------
@@ -47,6 +49,9 @@ TRIGGERS: tuple[str, ...] = (
     "internal_consistency",
     "off_topic",
     "shallow",
+    # B5 - a behavioural answer that left out its STAR outcome or action.
+    "missing_result",
+    "missing_action",
 )
 
 TRIGGER_REASONS: dict[str, str] = {
@@ -56,6 +61,8 @@ TRIGGER_REASONS: dict[str, str] = {
     "internal_consistency": "The answer conflicts with what was said earlier.",
     "off_topic": "The answer did not address the question.",
     "shallow": "The answer stayed at keywords and generalities.",
+    "missing_result": "The situation was described but not what came of it.",
+    "missing_action": "The situation was described but not what the student did.",
 }
 
 # Trigger priority: a missing measurement beats a vague mechanism, both beat a
@@ -156,6 +163,12 @@ class InterviewFacts:
     asked_questions: list[str] = field(default_factory=list)
     #: Whether B3 is the engine making this choice (False keeps the legacy path).
     adaptive: bool = True
+    #: B5 - the behavioural competency the answered section examines (empty elsewhere).
+    competency: str = ""
+    #: B5 - the answer being assessed, so the STAR check needs no second read.
+    answer: str = ""
+    #: B5 - whether the STAR rule applies (the HR-depth flag is on).
+    hr_depth: bool = False
 
 
 # Topic-neutral facets a probe may take when the obvious angle is already used. Every
@@ -172,9 +185,21 @@ PROBE_ANGLES: tuple[str, ...] = (
 )
 
 
-def angle_for(index: int) -> str:
-    """A distinct follow-up facet for the ``index``-th probe of an interview."""
-    return PROBE_ANGLES[max(0, index) % len(PROBE_ANGLES)]
+#: Behavioural facets, for a STAR gap. The topic-neutral list above is written for
+#: engineering answers ("rebuilt it", "a reviewer"); asking a teamwork story to be rebuilt
+#: is the wrong subject. Same rule as the probe wording itself (B5 live check).
+BEHAVIOURAL_ANGLES: tuple[str, ...] = (
+    "What changed as a result, and how did you know it had?",
+    "What did you personally do next, step by step?",
+    "What did you learn about how you work with people?",
+    "What would you do differently next time?",
+)
+
+
+def angle_for(index: int, *, behavioural: bool = False) -> str:
+    """A distinct follow-up facet, behavioural wording for a STAR gap."""
+    pool = BEHAVIOURAL_ANGLES if behavioural else PROBE_ANGLES
+    return pool[max(0, index) % len(pool)]
 
 
 def short_quote(text: str, limit: int = 60) -> str:
@@ -506,7 +531,8 @@ def deterministic_probe(
     picks the distinct follow-up facet, so consecutive probes differ.
     """
     snippet = " ".join(last_answer.split()[:8]).strip(" ,.;")
-    angle = angle_for(angle_index)
+    behavioural = decision.trigger in {"missing_result", "missing_action"}
+    angle = angle_for(angle_index, behavioural=behavioural)
     if decision.trigger == "metric_credibility":
         numbers = external_numbers(last_answer)
         figure = numbers[0] if numbers else ""
@@ -522,6 +548,14 @@ def deterministic_probe(
         return f"You mentioned {tech} - what exactly did you use it for in this project? {angle}"
     if decision.trigger == "shallow":
         return f"You said “{snippet}…”. Walk me through the specific mechanism. {angle}"
+    # B5 - behavioural: the missing STAR element, named so the candidate can fill it.
+    if decision.trigger == "missing_result":
+        return (
+            "You described the situation well. What actually happened in the end - what "
+            f"changed, and how did you know? {angle}"
+        )
+    if decision.trigger == "missing_action":
+        return "You set the scene clearly. What did *you* personally do, step by step? " f"{angle}"
     return f"You said “{snippet}…”. What was the trade-off behind that decision? {angle}"
 
 
@@ -542,7 +576,16 @@ def decide(facts: InterviewFacts, assessment: Assessment) -> ProbeDecision:
         return ProbeDecision(probe=False, declined_because="assessment_failed")
     if not facts.answered_direct:
         return ProbeDecision(probe=False, declined_because="probing_a_probe")
-    if assessment.trigger not in TRIGGERS:
+
+    # B5: a behavioural answer is judged on STAR structure, which code can check exactly,
+    # so a missing Result/Action is a real trigger even when the classifier found nothing
+    # (a fluent, confident answer can look substantive while saying nothing that happened).
+    # Only applies when B5 is on and the section names a competency.
+    star = star_trigger(facts.answer, competency=facts.competency) if facts.hr_depth else None
+    trigger = assessment.trigger if assessment.trigger in TRIGGERS else ""
+    if star and trigger not in {"missing_result", "missing_action"}:
+        trigger = star
+    if not trigger:
         return ProbeDecision(probe=False, declined_because="no_trigger")
     if facts.thread_depth >= MAX_THREAD_DEPTH:
         return ProbeDecision(probe=False, declined_because="thread_depth")
@@ -556,8 +599,8 @@ def decide(facts: InterviewFacts, assessment: Assessment) -> ProbeDecision:
 
     return ProbeDecision(
         probe=True,
-        trigger=assessment.trigger,
-        reason=assessment.reason or TRIGGER_REASONS.get(assessment.trigger, ""),
+        trigger=trigger,
+        reason=assessment.reason or TRIGGER_REASONS.get(trigger, ""),
         claim=assessment.claim,
         hypothetical=hypothetical,
         classification=_primary_classification(assessment),

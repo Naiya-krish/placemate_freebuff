@@ -13,13 +13,16 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-config.set_main_option("sqlalchemy.url", settings.database_url)
+# Use the anchored path, not the raw setting: a relative SQLite URL would otherwise
+# resolve against the CWD, so `alembic` run from `backend/` and the API started from
+# the repo root would migrate two different files (B4 handoff §5.2).
+config.set_main_option("sqlalchemy.url", settings.resolved_database_url)
 target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:
     context.configure(
-        url=settings.database_url,
+        url=settings.resolved_database_url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},

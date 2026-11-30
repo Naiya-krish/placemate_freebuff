@@ -42,6 +42,7 @@ FLAG_GROUPS: dict[str, list[str]] = {
         "PROJECT_INTERVIEW_ENABLED",
         "INTERVIEW_PROBING_ENABLED",
         "INTERVIEW_PER_QUESTION_SCORES",
+        "HR_DEPTH_ENABLED",
     ],
 }
 

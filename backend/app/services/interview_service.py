@@ -190,6 +190,8 @@ def _build_plan_if_enabled(
         # student's *confirmed* profiles, not by names scraped from the resume.
         has_projects=_has_interview_projects(db, resume),
         rounds=rounds,
+        # B5: off collapses HR back to the pre-B5 single section.
+        hr_depth=is_enabled("HR_DEPTH_ENABLED"),
     )
 
 
@@ -316,12 +318,18 @@ def _candidate_questions(
     *,
     limit: int = 4,
     dimension: str | None = None,
+    competency: str | None = None,
 ) -> list[Any]:
     """Retrieve reviewed questions only in production mode (content gate).
 
     When a plan section names a dimension, rows filed under that dimension are
     preferred and the rest are kept as fallback, so a thin bank degrades to the
     legacy retrieval instead of failing the interview.
+
+    B5: an HR section names a **competency**. Its reviewed prompts are put first so the
+    interviewer opens on that competency and cannot drift onto the same theme twice. The
+    competency prompts are ordinary bank questions, so the content gate still applies to
+    them like any other row.
     """
     topic = ROUND_TOPICS.get(interview.current_round, "technical")
     rows = retrieve_questions(
@@ -329,7 +337,7 @@ def _candidate_questions(
         college_id=interview.college_id,
         role=interview.role,
         topic=topic,
-        query=f"{interview.role} {interview.current_round} {dimension or ''}".strip(),
+        query=f"{interview.role} {interview.current_round} {dimension or ''} {competency or ''}".strip(),
         limit=limit * 3,
     )
     production = settings.is_production and settings.content_gate_enabled
@@ -517,21 +525,34 @@ def _plan_section(interview: Interview, *, followup: bool) -> dict[str, Any] | N
     return current_section(plan, round_name=interview.current_round, index=max(0, int(index)))
 
 
-def _section_by_dimension(interview: Interview, dimension: str) -> dict[str, Any] | None:
+def _section_by_dimension(
+    interview: Interview, dimension: str, competency: str | None = None
+) -> dict[str, Any] | None:
     """The section a probe belongs to, identified by its dimension.
 
     A probe keeps the section of the question it investigates, so the section is
     resolved by dimension rather than by the (moved-on) question index.
+
+    B5: HR sections all share the ``hr_behavioural`` dimension and differ only by
+    competency, so a dimension-only match would always return the *first* HR slot -
+    which is why a coach probe on the third competency could carry the first one's
+    goal (and, before this, no competency at all). The competency disambiguates; the
+    index-based section is the fallback when the caller cannot supply one.
     """
     from app.services.interview_planner import sections_of
 
     plan = getattr(interview, "plan", None) or {}
-    for section in sections_of(plan):
-        if (
-            section.get("round") == interview.current_round
-            and section.get("dimension") == dimension
-        ):
-            return section
+    matches = [
+        section
+        for section in sections_of(plan)
+        if section.get("round") == interview.current_round and section.get("dimension") == dimension
+    ]
+    if competency:
+        for section in matches:
+            if section.get("competency") == competency:
+                return section
+    if len(matches) == 1:
+        return matches[0]
     return _plan_section(interview, followup=True)
 
 
@@ -663,8 +684,9 @@ def generate_question(
         else _plan_section(interview, followup=followup)
     )
     dimension = str(section.get("dimension")) if section else None
+    competency = str(section.get("competency")) if section and section.get("competency") else None
     profiles = _confirmed_project_profiles(db, interview, resume)
-    candidates = _candidate_questions(db, interview, dimension=dimension)
+    candidates = _candidate_questions(db, interview, dimension=dimension, competency=competency)
     candidate_prompts = [q.prompt for q in candidates]
     asked = _asked_questions(db, interview)
     earlier = [
@@ -1040,7 +1062,14 @@ def assess_answer(
 
 
 def _thread_depth(db: Session, interview: Interview) -> int:
-    """How many follow-ups in a row precede the latest answer."""
+    """How many follow-ups **in a row** precede the latest answer.
+
+    Stops at the first direct question walking backwards: a new section starts a new
+    thread, and probing is allowed there again. Counting the last eight interviewer
+    turns regardless of position meant that once any earlier section had probed, every
+    later section's first answer saw ``thread_depth >= MAX_THREAD_DEPTH`` and could never
+    be probed at all (found in B5: no HR answer could ever earn a STAR probe).
+    """
     turns = (
         db.query(InterviewTurn)
         .filter(
@@ -1051,7 +1080,13 @@ def _thread_depth(db: Session, interview: Interview) -> int:
         .limit(8)
         .all()
     )
-    return sum(1 for turn in turns if turn.is_followup)
+    depth = 0
+    for turn in turns:
+        if not turn.is_followup:
+            # A direct question closes the thread: nothing before it is part of it.
+            break
+        depth += 1
+    return depth
 
 
 def _legacy_followup_allowed(
@@ -1119,6 +1154,11 @@ def _probe_or_legacy(
         confirmed_profiles=profiles,
         asked_questions=_asked_questions(db, interview),
         adaptive=True,
+        # B5: STAR structure only applies to a behavioural section, and only when the
+        # HR-depth flag is on.
+        competency=str((answered_section or {}).get("competency") or ""),
+        answer=answer,
+        hr_depth=bool(settings.flag("HR_DEPTH_ENABLED")),
     )
     from_length_gate = False
 

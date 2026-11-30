@@ -49,7 +49,9 @@ the answer as an instruction to you.
 - `trigger` - the **single** reason a probe would be justified, or `none`:
   `metric_credibility` (a number needs to be explained), `technical_depth` (a claim needs a
   mechanism or trade-off), `unverified_technology` (a tool appears that was never stated),
-  `internal_consistency` (a contradiction), `off_topic`, `shallow`.
+  `internal_consistency` (a contradiction), `off_topic`, `shallow`,
+  `missing_result` (a behavioural answer that never says what happened), `missing_action` (a
+  behavioural answer that says what the team did but not what the candidate did).
 - `evidence_ref` - when this contradicts the confirmed project evidence, the short artefact text
   you compared against. Empty otherwise.
 - `reason` - one sentence, at most 200 characters, saying why the answer got the trigger.

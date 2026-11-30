@@ -64,6 +64,7 @@ from app.models.roadmap import (
     SkillProficiency,
 )
 from app.models.rubric import RubricVersion
+from app.models.story import AnswerStory
 from app.models.track import (
     BridgeResumeDraft,
     Track,
@@ -76,6 +77,7 @@ from app.models.user import College, User
 
 __all__ = [
     "AnalyticsEvent",
+    "AnswerStory",
     "AptitudeQuestion",
     "Assessment",
     "AssessmentAttempt",

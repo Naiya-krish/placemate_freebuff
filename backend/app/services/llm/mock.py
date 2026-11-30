@@ -886,7 +886,8 @@ def _mock_probe(variables: dict[str, Any]) -> dict[str, Any]:
     from app.services.probing import angle_for
 
     probe_index = int(variables.get("probe_index", 0) or 0)
-    angle = angle_for(probe_index)
+    behavioural = trigger in {"missing_result", "missing_action"}
+    angle = angle_for(probe_index, behavioural=behavioural)
     quoted = f'"{snippet}..."'
     openings = {
         "metric_credibility": (
@@ -901,6 +902,10 @@ def _mock_probe(variables: dict[str, Any]) -> dict[str, Any]:
         "internal_consistency": "That differs from what you said earlier in this interview. ",
         "off_topic": "Let's come back to the question that was asked. ",
         "shallow": f"You said {quoted} - ",
+        # B5 - behavioural answers missing a STAR element. The opening names the gap
+        # without accusing the candidate of anything.
+        "missing_result": "You set that up clearly - what actually happened in the end? ",
+        "missing_action": "What did you personally do about it, step by step? ",
     }
     opening = openings.get(trigger, openings["technical_depth"])
     # Never repeat by *content*, even across different answers: a candidate who gives the
@@ -915,14 +920,25 @@ def _mock_probe(variables: dict[str, Any]) -> dict[str, Any]:
     first = f"{opening}{angle}"
     if duplicated(first):
         # Same opening words (a repeated answer) or the same facet: vary the *second*
-        # clause and the facet, so the two questions are not near-duplicates.
-        second = (
-            "Walk me through the actual mechanism, then",
-            "Two concrete details, please:",
-            "Concretely, with one example from the code:",
-        )[probe_index % 3]
+        # clause and the facet, so the two questions are not near-duplicates. The variant
+        # is chosen **per trigger**: appending a technical clause such as "walk me through
+        # the actual mechanism" to a behavioural probe asks the wrong subject in an HR
+        # round (B5 live check), so STAR triggers only ever get a content-free bridge.
+        if trigger in {"missing_result", "missing_action"}:
+            variants = (
+                "Two concrete details, please:",
+                "Concretely, from that example:",
+                "To pin that down:",
+            )
+        else:
+            variants = (
+                "Walk me through the actual mechanism, then",
+                "Two concrete details, please:",
+                "Concretely, with one example from the code:",
+            )
+        second = variants[probe_index % len(variants)]
         for extra in range(1, len(PROBE_ANGLES) + 1):
-            alternative = f"{second} {angle_for(probe_index + extra)}"
+            alternative = f"{second} {angle_for(probe_index + extra, behavioural=behavioural)}"
             if not duplicated(alternative):
                 question = alternative
                 break

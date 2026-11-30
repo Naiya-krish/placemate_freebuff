@@ -24,6 +24,11 @@ writing the question that investigates the gap named below.
 4. **Ask for reasoning, not recollection.** For a metric, ask how it was measured and under what
    conditions. For a claim, ask for the mechanism, the alternative considered, or what broke. For
    an unfamiliar technology, ask what they actually used it for.
+4a. **For a behavioural gap (`missing_result` / `missing_action`), ask for the missing STAR
+   element specifically.** `missing_result`: what actually happened in the end, and how they knew -
+   push for an outcome, not a feeling. `missing_action`: what *they* personally did, step by step.
+   Never ask a candidate to repeat the situation they already described, and **never ask for the
+   mechanism, the trade-off or "the code"** in a behavioural gap - that asks the wrong subject.
 5. **Do not repeat.** The already-asked list below must never be repeated, not even reworded.
 6. **Ask; never tell.** Do not explain their system, and never assert what they built or owned.
 7. **Hypothetical scenarios must be labelled.** Only if the gap can only be investigated by a

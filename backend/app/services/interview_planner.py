@@ -66,6 +66,27 @@ class SectionSpec:
     depth: str
     question_slots: int
     probe_budget: int
+    #: B5 - the behavioural competency this HR section examines (empty for technical
+    #: sections). Carried into the plan so coverage is a property of the plan document.
+    competency: str = ""
+
+
+# HR depth (B5). The old plan gave HR one section with two generic slots drawn from a flat
+# question list, so both slots could land on the same theme. Each slot now names a
+# *different* competency, which is what makes "an HR round covers >= 3 competencies"
+# checkable. Chosen by what a campus placement round actually probes first.
+_HR_COMPETENCIES_MIXED: tuple[str, ...] = ("ownership", "teamwork", "learning")
+_HR_COMPETENCIES_SHORT: tuple[str, ...] = ("ownership", "teamwork")
+_HR_COMPETENCIES_DEEP: tuple[str, ...] = ("ownership", "teamwork", "learning", "prioritisation")
+
+
+def _hr(
+    competencies: tuple[str, ...], depth: str, probe_budget: int = 1
+) -> tuple[SectionSpec, ...]:
+    return tuple(
+        SectionSpec(Round.HR.value, "hr_behavioural", depth, 1, probe_budget, competency)
+        for competency in competencies
+    )
 
 
 _MIXED: tuple[SectionSpec, ...] = (
@@ -75,7 +96,7 @@ _MIXED: tuple[SectionSpec, ...] = (
     SectionSpec(Round.TECHNICAL.value, "conceptual", "medium", 1, 1),
     SectionSpec(Round.TECHNICAL.value, "tradeoffs", "medium", 1, 1),
     SectionSpec(Round.TECHNICAL.value, "debugging", "hard", 1, 1),
-    SectionSpec(Round.HR.value, "hr_behavioural", "medium", 2, 1),
+    *_hr(_HR_COMPETENCIES_MIXED, "medium"),
 )
 
 # A project focus keeps the full project arc and one technical section, so the
@@ -86,7 +107,7 @@ _PROJECT: tuple[SectionSpec, ...] = (
     SectionSpec(Round.PROJECT.value, "project_reliability", "hard", 1, 1),
     SectionSpec(Round.PROJECT.value, "project_limits", "hard", 1, 1),
     SectionSpec(Round.TECHNICAL.value, "conceptual", "medium", 1, 1),
-    SectionSpec(Round.HR.value, "hr_behavioural", "medium", 1, 1),
+    *_hr(_HR_COMPETENCIES_SHORT, "medium"),
 )
 
 # A technical focus moves depth into the engineering dimensions.
@@ -98,7 +119,7 @@ _TECHNICAL: tuple[SectionSpec, ...] = (
     SectionSpec(Round.TECHNICAL.value, "api_design", "medium", 1, 1),
     SectionSpec(Round.TECHNICAL.value, "security", "hard", 1, 1),
     SectionSpec(Round.TECHNICAL.value, "debugging", "hard", 1, 0),
-    SectionSpec(Round.HR.value, "hr_behavioural", "easy", 1, 1),
+    *_hr(_HR_COMPETENCIES_SHORT, "easy"),
 )
 
 # System design: performance, scalability and a full design scenario.
@@ -109,7 +130,7 @@ _SYSTEM_DESIGN: tuple[SectionSpec, ...] = (
     SectionSpec(Round.TECHNICAL.value, "scalability", "hard", 1, 1),
     SectionSpec(Round.TECHNICAL.value, "system_design", "hard", 1, 1),
     SectionSpec(Round.TECHNICAL.value, "database_design", "hard", 1, 1),
-    SectionSpec(Round.HR.value, "hr_behavioural", "easy", 1, 1),
+    *_hr(_HR_COMPETENCIES_SHORT, "easy"),
 )
 
 FOCUS_SECTIONS: dict[str, tuple[SectionSpec, ...]] = {
@@ -119,7 +140,7 @@ FOCUS_SECTIONS: dict[str, tuple[SectionSpec, ...]] = {
     "system_design": _SYSTEM_DESIGN,
 }
 
-PLAN_VERSION = "b1.2"
+PLAN_VERSION = "b1.3"
 
 # Minimum number of distinct dimensions a SWE-class plan must cover. This is the
 # acceptance criterion of slice B1, asserted by the test suite.
@@ -134,6 +155,7 @@ class Section:
     question_slots: int
     probe_budget: int
     goal: str = field(default="")
+    competency: str = ""
 
 
 def _section(spec: SectionSpec) -> Section:
@@ -143,8 +165,20 @@ def _section(spec: SectionSpec) -> Section:
         depth=spec.depth,
         question_slots=spec.question_slots,
         probe_budget=spec.probe_budget,
-        goal=DIMENSIONS.get(spec.dimension, spec.dimension),
+        goal=_goal(spec),
+        competency=spec.competency,
     )
+
+
+def _goal(spec: SectionSpec) -> str:
+    """Section goal; an HR slot names its competency so the plan is self-describing."""
+    if spec.competency:
+        from app.services.competencies import COMPETENCY_BY_KEY
+
+        entry = COMPETENCY_BY_KEY.get(spec.competency)
+        if entry:
+            return f"{entry.label} - {entry.goal}"
+    return DIMENSIONS.get(spec.dimension, spec.dimension)
 
 
 def normalise_focus(focus: str | None) -> str:
@@ -158,14 +192,21 @@ def build_plan(
     role: str = "swe",
     has_projects: bool = True,
     rounds: list[str] | None = None,
+    hr_depth: bool = True,
 ) -> dict[str, Any]:
     """Return the persisted plan document for one interview.
 
     Deterministic: the same inputs always produce the same plan, which is what
     makes coverage testable and makes a resumed interview consistent.
+
+    ``hr_depth=False`` collapses the HR sections back to the pre-B5 shape (one
+    ``hr_behavioural`` section, two generic slots) so ``HR_DEPTH_ENABLED`` off is
+    byte-identical to B4's plans apart from ``version``.
     """
     chosen = normalise_focus(focus)
     specs = FOCUS_SECTIONS[chosen]
+    if not hr_depth:
+        specs = _collapse_hr(specs)
 
     if not has_projects:
         specs = tuple(s for s in specs if not s.dimension.startswith("project_"))
@@ -194,10 +235,38 @@ def build_plan(
                 "question_slots": section.question_slots,
                 "probe_budget": section.probe_budget,
                 "goal": section.goal,
+                "competency": section.competency,
             }
             for index, section in enumerate(sections)
         ],
     }
+
+
+def _collapse_hr(specs: tuple[SectionSpec, ...]) -> tuple[SectionSpec, ...]:
+    """Pre-B5 HR shape: one plain ``hr_behavioural`` section, slots summed.
+
+    Used only when ``HR_DEPTH_ENABLED`` is off, so the flag's off-state keeps the exact
+    section list B4 produced.
+    """
+    hr = [s for s in specs if s.round == Round.HR.value]
+    if not hr:
+        return specs
+    collapsed = SectionSpec(
+        Round.HR.value,
+        "hr_behavioural",
+        hr[0].depth,
+        sum(s.question_slots for s in hr),
+        max(s.probe_budget for s in hr),
+    )
+    out: list[SectionSpec] = []
+    inserted = False
+    for spec in specs:
+        if spec.round != Round.HR.value:
+            out.append(spec)
+        elif not inserted:
+            out.append(collapsed)
+            inserted = True
+    return tuple(out)
 
 
 def _unique(values: list[str]) -> list[str]:

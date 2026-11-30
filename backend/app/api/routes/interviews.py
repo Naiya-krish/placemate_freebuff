@@ -118,6 +118,8 @@ async def _send_section(
             "dimension": section.get("dimension", ""),
             "depth": section.get("depth", "medium"),
             "goal": section.get("goal", ""),
+            # B5: the behavioural competency this section assesses, when it has one.
+            "competency": section.get("competency", ""),
         }
     )
 

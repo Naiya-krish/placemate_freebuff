@@ -8,6 +8,7 @@ from app.api.routes import (
     config,
     dashboard,
     gd,
+    hr,
     integrity,
     interviews,
     officer,
@@ -29,6 +30,8 @@ api_router.include_router(interviews.router)
 # B2: structured project evidence. Every route is gated by
 # ``PROJECT_INTERVIEW_ENABLED`` (404 when off), like every other Phase B surface.
 api_router.include_router(projects.router)
+# B5: the behavioural answer library. Gated by ``HR_DEPTH_ENABLED`` (404 when off).
+api_router.include_router(hr.router)
 api_router.include_router(voice.router)
 api_router.include_router(dashboard.router)
 api_router.include_router(officer.router)
