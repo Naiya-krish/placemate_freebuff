@@ -69,7 +69,8 @@
     "stat2": "interview rounds",
     "stat3": "of your data stays private",
     "previewTitle": "Your readiness, in one glance",
-    "previewSubtitle": "A dashboard built for late-night prep on a phone."
+    "previewSubtitle": "A dashboard built for late-night prep on a phone.",
+    "revealLine": "Score the resume. Rehearse the round."
   },
   "auth": {
     "signIn": "Sign in",

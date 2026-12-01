@@ -62,6 +62,14 @@ artifacts/
 AGENTS.md
 CLAUDE.md
 *_RESUME_HANDOFF.md
+prompts.md
 
 # Local backup extract of an untracked frontend zip; not part of the project tree.
 New_frontend/
+
+# --- local backups and temporary files ---
+backupUI/
+frontend_tilnow.zip
+
+# --- test uploads ---
+storage/test-uploads/

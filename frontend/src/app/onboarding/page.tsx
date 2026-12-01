@@ -113,14 +113,12 @@ export default function OnboardingPage() {
 
   if (!ready || !user) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-bg text-sm text-muted">
-        Loading…
-      </div>
+      <div className="flex min-h-dvh items-center justify-center text-sm text-muted">Loading…</div>
     );
   }
 
   return (
-    <div className="min-h-dvh bg-bg">
+    <div className="min-h-dvh">
       <Confetti fire={celebrate} />
       <header className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 md:px-6">
         <Brand />

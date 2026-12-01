@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 import { cn, clamp } from "@/lib/utils";
 
 export function ReadinessRing({
@@ -22,7 +22,20 @@ export function ReadinessRing({
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
   const value = clamp(score);
-  const offset = circumference - (value / 100) * circumference;
+  // Start empty, then sweep to the score so the ring visibly "fills".
+  // This is applied to the drawn arc only: the number in the middle still shows
+  // the real score immediately, so a slow or paused animation can never make a
+  // 78 look like a 0. With reduced motion the arc simply starts filled.
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setShown(value);
+      return;
+    }
+    const id = requestAnimationFrame(() => setShown(value));
+    return () => cancelAnimationFrame(id);
+  }, [value]);
+  const offset = circumference - (shown / 100) * circumference;
 
   return (
     <div className={cn("relative inline-flex flex-col items-center justify-center", className)}>

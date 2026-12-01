@@ -12,10 +12,11 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-brand-gradient text-white shadow-[0_10px_30px_-12px_rgba(124,92,255,0.7)] hover:brightness-110",
-        secondary: "border border-border bg-surface text-fg hover:border-primary/40 hover:bg-card",
+          "tap relative overflow-hidden bg-brand-gradient text-white shadow-[0_10px_30px_-12px_rgba(124,92,255,0.7)] before:pointer-events-none before:absolute before:inset-0 before:-translate-x-full before:bg-gradient-to-r before:from-transparent before:via-white/30 before:to-transparent before:transition-transform before:duration-700 hover:-translate-y-0.5 hover:brightness-110 hover:shadow-[0_16px_36px_-12px_rgba(124,92,255,0.85)] hover:before:translate-x-full motion-reduce:hover:translate-y-0 motion-reduce:before:hidden",
+        secondary:
+          "tap border border-border bg-surface text-fg hover:-translate-y-0.5 hover:border-primary/40 hover:bg-card motion-reduce:hover:translate-y-0",
         outline:
-          "border border-border bg-transparent text-fg hover:border-accent/50 hover:bg-accent/5",
+          "tap border border-border bg-transparent text-fg hover:-translate-y-0.5 hover:border-accent/50 hover:bg-accent/5 motion-reduce:hover:translate-y-0",
         ghost: "text-muted hover:bg-card hover:text-fg",
         danger: "bg-danger text-white hover:brightness-110",
         success: "bg-success text-white hover:brightness-110",

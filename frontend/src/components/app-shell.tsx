@@ -55,7 +55,7 @@ export function AppShell({ user, children }: { user: User; children: React.React
           : "/officer";
 
   return (
-    <div className="min-h-dvh bg-bg">
+    <div className="min-h-dvh">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[90] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-white"
@@ -88,13 +88,16 @@ export function AppShell({ user, children }: { user: User; children: React.React
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
+                  "tap group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 hover:translate-x-0.5 motion-reduce:hover:translate-x-0",
                   active
                     ? "bg-brand-gradient text-white shadow-[0_8px_24px_-14px_rgba(124,92,255,0.9)]"
                     : "text-muted hover:bg-card hover:text-fg",
                 )}
               >
-                <Icon className="size-4" aria-hidden />
+                <Icon
+                  className="size-4 transition-transform duration-200 group-hover:scale-110"
+                  aria-hidden
+                />
                 {item.label}
               </Link>
             );
@@ -193,7 +196,7 @@ export function AppShell({ user, children }: { user: User; children: React.React
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex flex-1 flex-col items-center gap-1 px-2 py-2.5 text-[10px] font-medium",
+                  "tap flex flex-1 flex-col items-center gap-1 px-2 py-2.5 text-[10px] font-medium transition-transform duration-150 active:scale-95",
                   active ? "text-accent" : "text-muted",
                 )}
               >
@@ -239,7 +242,7 @@ export function PageHeading({
 
 export function FullPageLoader({ label = "Loading" }: { label?: string }) {
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-bg">
+    <div className="flex min-h-dvh items-center justify-center">
       <div className="flex items-center gap-3 text-sm text-muted">
         <span className="size-2 animate-pulse rounded-full bg-primary" />
         {label}…

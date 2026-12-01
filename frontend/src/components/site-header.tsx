@@ -14,15 +14,19 @@ export function SiteHeader() {
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 md:px-6">
         <Brand />
         <nav className="hidden items-center gap-6 text-sm text-muted md:flex" aria-label="Primary">
-          <a href="#features" className="transition-colors hover:text-fg">
-            Features
-          </a>
-          <a href="#how" className="transition-colors hover:text-fg">
-            How it works
-          </a>
-          <a href="#privacy" className="transition-colors hover:text-fg">
-            Privacy
-          </a>
+          {[
+            ["#features", "Features"],
+            ["#how", "How it works"],
+            ["#privacy", "Privacy"],
+          ].map(([href, label]) => (
+            <a
+              key={href}
+              href={href}
+              className="relative transition-colors after:absolute after:-bottom-1 after:left-0 after:h-px after:w-full after:origin-left after:scale-x-0 after:bg-brand-gradient after:transition-transform after:duration-300 hover:text-fg hover:after:scale-x-100"
+            >
+              {label}
+            </a>
+          ))}
         </nav>
         <div className="flex items-center gap-2">
           <LocaleSwitcher className="hidden sm:flex" />

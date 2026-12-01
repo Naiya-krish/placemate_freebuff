@@ -26,6 +26,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { WS_URL, api } from "@/lib/api";
 import { useAuthStore } from "@/lib/auth-store";
 import { useFlag } from "@/lib/flags";
+import { pointer } from "@/lib/pointer";
 import { DIMENSION_LABELS, type PlanDimension } from "@/lib/interview-plan";
 import { VoiceRecorder } from "@/components/phase2/voice-recorder";
 import { ProbeNotice } from "@/components/interview/probe-notice";
@@ -108,6 +109,7 @@ export default function InterviewRoomPage() {
   const [hintsUsed, setHintsUsed] = useState(0);
   const [sessionKey, setSessionKey] = useState(0);
   const wsRef = useRef<WebSocket | null>(null);
+  const orbRef = useRef<HTMLDivElement | null>(null);
   const scoredRef = useRef(false);
   const initialized = useRef(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -293,6 +295,34 @@ export default function InterviewRoomPage() {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [chat, typing]);
 
+  // The interviewer orb leans toward the mouse. Only a fine pointer can do this:
+  // on a touch screen there is no resting position to steer toward, so the orb
+  // keeps its gentle drift animation. Written as CSS variables inside its own
+  // frame loop, so moving the mouse never re-renders the chat.
+  useEffect(() => {
+    const el = orbRef.current;
+    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let raf = 0;
+    const clampUnit = (value: number) => Math.max(-1, Math.min(1, value));
+    const paint = () => {
+      if (pointer.mode !== "fine" || !pointer.active) {
+        el.style.setProperty("--nx", "0");
+        el.style.setProperty("--ny", "0");
+      } else {
+        const box = el.getBoundingClientRect();
+        const cx = box.left + box.width / 2;
+        const cy = box.top + box.height / 2;
+        el.style.setProperty("--nx", String(clampUnit((pointer.x - cx) / 260)));
+        el.style.setProperty("--ny", String(clampUnit((pointer.y - cy) / 260)));
+      }
+      raf = requestAnimationFrame(paint);
+    };
+    raf = requestAnimationFrame(paint);
+    return () => {
+      cancelAnimationFrame(raf);
+    };
+  }, []);
+
   function sendAnswer(event: React.FormEvent) {
     event.preventDefault();
     const text = answer.trim();
@@ -355,9 +385,7 @@ export default function InterviewRoomPage() {
 
   if (!ready) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-bg text-sm text-muted">
-        Loading…
-      </div>
+      <div className="flex min-h-dvh items-center justify-center text-sm text-muted">Loading…</div>
     );
   }
 
@@ -365,7 +393,7 @@ export default function InterviewRoomPage() {
   const hasAnswers = chat.some((turn) => turn.speaker === "candidate");
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-bg">
+    <div className="fixed inset-0 z-50 flex flex-col bg-bg/95 backdrop-blur-sm">
       <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border/70 bg-surface/40 px-3 backdrop-blur-xl sm:px-5">
         <div className="flex items-center gap-2.5">
           <BrandMark className="size-8" />
@@ -637,7 +665,7 @@ export default function InterviewRoomPage() {
         <aside className="hidden min-h-0 flex-col overflow-y-auto border-l border-border/70 bg-surface/20 p-5 lg:flex">
           <div className="relative mx-auto flex h-44 w-44 items-center justify-center">
             <div className="absolute inset-0 rounded-full bg-primary/20 blur-2xl" />
-            <div className="orb-core size-28 rounded-full" aria-hidden />
+            <div ref={orbRef} className="orb-core size-28 rounded-full" aria-hidden />
             <div className="absolute bottom-3 flex items-end gap-1" aria-hidden>
               {[0.4, 0.7, 1, 0.55, 0.85, 0.35, 0.65].map((height, index) => (
                 <span

@@ -24,7 +24,7 @@ export function StatCard({
     warning: "text-warning",
   }[tone];
   return (
-    <div className={cn("surface-card flex flex-col gap-2 p-4", className)}>
+    <div className={cn("surface-card lift flex flex-col gap-2 p-4", className)}>
       <div className="flex items-center justify-between">
         <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">{label}</p>
         {Icon ? (

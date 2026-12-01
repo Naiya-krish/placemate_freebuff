@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import "./globals.css";
 import { Providers } from "@/components/providers";
+import { BackgroundScene } from "@/components/background-scene";
 import en from "@/messages/en.json";
 import hi from "@/messages/hi.json";
 import bn from "@/messages/bn.json";
@@ -66,6 +67,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <link rel="manifest" href="/manifest.webmanifest" />
       </head>
       <body>
+        {/* `scene-on` hides the CSS body gradient so the canvas is visible.
+            It is applied by the scene after mount, so a page with JS off keeps
+            exactly the old background. */}
+        <BackgroundScene />
         <Providers locale={locale} messages={messages[locale] as never}>
           {children}
         </Providers>

@@ -6,6 +6,7 @@ import { NextIntlClientProvider, type AbstractIntlMessages } from "next-intl";
 import { ThemeProvider } from "@/components/theme-provider";
 import { useSessionBootstrap } from "@/hooks/use-session";
 import { PwaRegister } from "@/components/pwa-register";
+import { PointerEffects } from "@/components/pointer-effects";
 import { useFlags } from "@/lib/flags";
 
 function SessionBootstrap() {
@@ -55,6 +56,7 @@ export function Providers({
           <SessionBootstrap />
           {children}
           <PwaRegister />
+          <PointerEffects />
         </QueryClientProvider>
       </ThemeProvider>
     </NextIntlClientProvider>

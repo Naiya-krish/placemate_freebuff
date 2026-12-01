@@ -15,6 +15,9 @@ import {
 } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { ReadinessRing } from "@/components/charts/readiness-ring";
+import { CursorReveal } from "@/components/cursor-reveal";
+import { Magnetic } from "@/components/motion/magnetic";
+import { TiltCard } from "@/components/motion/tilt-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
@@ -57,21 +60,35 @@ export default function LandingPage() {
               <Sparkles className="size-3" /> {t("badge")}
             </Badge>
             <h1 className="max-w-2xl text-balance font-display text-4xl font-semibold leading-[1.05] tracking-tight sm:text-5xl md:text-6xl">
-              {t("title").split(".")[0]}
-              <span className="gradient-text">.</span>
+              <CursorReveal
+                radius={150}
+                base={
+                  <>
+                    {t("title").split(".")[0]}
+                    <span className="gradient-text">.</span>
+                  </>
+                }
+                reveal={<span className="gradient-text">{t("revealLine")}</span>}
+              />
             </h1>
+            {/* The reveal layer is aria-hidden, so the same line is readable here. */}
+            <p className="mt-3 text-sm font-medium text-primary sm:text-base">{t("revealLine")}</p>
             <p className="mt-5 max-w-xl text-pretty text-base leading-relaxed text-muted sm:text-lg">
               {t("subtitle")}
             </p>
             <div className="mt-7 flex flex-wrap items-center gap-3">
-              <Button asChild size="lg">
-                <Link href="/signup">
-                  {t("primary")} <ArrowRight />
-                </Link>
-              </Button>
-              <Button asChild size="lg" variant="secondary">
-                <Link href="/login">{t("secondary")}</Link>
-              </Button>
+              <Magnetic>
+                <Button asChild size="lg">
+                  <Link href="/signup">
+                    {t("primary")} <ArrowRight />
+                  </Link>
+                </Button>
+              </Magnetic>
+              <Magnetic>
+                <Button asChild size="lg" variant="secondary">
+                  <Link href="/login">{t("secondary")}</Link>
+                </Button>
+              </Magnetic>
             </div>
             <div className="mt-5 flex items-center gap-2 text-xs text-muted">
               <LockKeyhole className="size-3.5 text-accent" /> {t("trust")}
@@ -93,7 +110,8 @@ export default function LandingPage() {
 
           <div className="relative mx-auto w-full max-w-md lg:max-w-none">
             <div className="absolute -inset-6 -z-10 rounded-[2rem] bg-gradient-to-br from-primary/25 via-transparent to-accent/20 blur-2xl" />
-            <div className="surface-card brand-border relative overflow-hidden p-5">
+            {/* Tilts toward the pointer, and toward a tap point on touch. */}
+            <TiltCard className="surface-card brand-border relative overflow-hidden p-5">
               <div className="mb-4 flex items-center justify-between">
                 <div>
                   <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted">
@@ -139,7 +157,7 @@ export default function LandingPage() {
               <div className="mt-3 flex items-center gap-2 rounded-xl border border-accent/20 bg-accent/5 px-3 py-2 text-[11px] text-accent">
                 <Sparkles className="size-3.5" /> Grounded in your CampusRide project
               </div>
-            </div>
+            </TiltCard>
           </div>
         </div>
       </section>
@@ -162,7 +180,7 @@ export default function LandingPage() {
             return (
               <article
                 key={feature.titleKey}
-                className={`surface-card relative overflow-hidden p-6 md:col-span-4 ${feature.className}`}
+                className={`surface-card lift relative overflow-hidden p-6 md:col-span-4 ${feature.className}`}
               >
                 <div
                   className={`pointer-events-none absolute -right-10 -top-10 size-40 rounded-full bg-gradient-to-br ${feature.accent} blur-2xl`}

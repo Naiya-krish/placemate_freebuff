@@ -58,13 +58,18 @@
     font-feature-settings: "cv02", "cv03", "cv04", "ss01";
   }
 
-  .light body {
-    background-image: radial-gradient(
-        ellipse 60% 40% at 50% -10%,
-        rgba(124, 92, 255, 0.12),
-        transparent 70%
-      ),
-      radial-gradient(ellipse 40% 30% at 100% 0%, rgba(34, 211, 238, 0.1), transparent 70%);
+  /*
+   * The live background canvas is fixed at z-index -10. A radial gradient on
+   * `body` paints over a negative z-index child, so once the scene is on the
+   * page the CSS gradient steps aside and the canvas takes over. Without the
+   * class (or with JS off) the page keeps exactly the old look.
+   */
+  body.scene-on {
+    background-image: none;
+  }
+
+  .light body.scene-on {
+    background-image: none;
   }
 
   ::selection {
@@ -106,6 +111,59 @@
   .surface-card {
     @apply rounded-2xl border border-border/80 bg-card shadow-soft;
     background-image: linear-gradient(150deg, hsl(var(--card)) 0%, hsl(var(--surface)) 100%);
+    position: relative;
+    transition:
+      transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
+      border-color 0.28s ease,
+      box-shadow 0.28s ease;
+  }
+
+  /*
+   * Cursor spotlight. --mx / --my are written by <PointerEffects /> on the card
+   * under the cursor. Touch devices never fire it, so nothing is ever stuck on.
+   */
+  .surface-card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+    background: radial-gradient(
+      340px circle at var(--mx, 50%) var(--my, 50%),
+      hsl(var(--primary) / 0.13),
+      hsl(var(--accent) / 0.05) 45%,
+      transparent 70%
+    );
+  }
+  .surface-card:hover::after {
+    opacity: 1;
+  }
+
+  /*
+   * Opt-in raise for small cards (stat cards, feature cards). Kept out of
+   * .surface-card itself so large panels do not jump on hover.
+   */
+  .lift:hover {
+    transform: translateY(-3px);
+    border-color: hsl(var(--primary) / 0.45);
+    box-shadow: 0 22px 50px -26px hsl(var(--primary) / 0.5);
+  }
+
+  /*
+   * Touch feedback. `:active` is the phone's equivalent of `:hover`, so every
+   * tappable element answers a press even though the hover styles above never
+   * fire on touch. Scoped to coarse pointers so a mouse click does not double up
+   * with the hover transform.
+   */
+  @media (hover: none) and (pointer: coarse) {
+    .tap {
+      transition: transform 0.15s ease;
+    }
+    .tap:active {
+      transform: scale(0.97);
+    }
   }
 
   .glass {
@@ -204,6 +262,13 @@
     radial-gradient(circle at 50% 50%, #22d3ee 0%, #7c5cff 55%, rgba(124, 92, 255, 0) 72%);
   filter: drop-shadow(0 0 60px rgba(124, 92, 255, 0.45));
   animation: orb-drift 6s ease-in-out infinite;
+  /* The interviewer orb leans toward the pointer, the same way TiltCard does. */
+  transform: rotateX(calc(var(--ny, 0) * -8deg)) rotateY(calc(var(--nx, 0) * 8deg));
+  transition: transform 0.4s ease-out;
+}
+
+.orb-core {
+  transform-style: preserve-3d;
 }
 
 .wave-bar {
@@ -225,5 +290,10 @@
   }
   .orb-core {
     animation: none;
+    transform: none;
+  }
+  .lift:hover,
+  .tap:active {
+    transform: none;
   }
 }

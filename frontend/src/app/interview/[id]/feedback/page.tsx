@@ -67,14 +67,12 @@ export default function FeedbackPage() {
 
   if (!ready) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-bg text-sm text-muted">
-        Loading…
-      </div>
+      <div className="flex min-h-dvh items-center justify-center text-sm text-muted">Loading…</div>
     );
   }
 
   return (
-    <div className="min-h-dvh bg-bg">
+    <div className="min-h-dvh bg-bg/90">
       <header className="sticky top-0 z-30 border-b border-border/70 bg-bg/85 backdrop-blur-xl">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 md:px-6">
           <div className="flex items-center gap-2.5">
