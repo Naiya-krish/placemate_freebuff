@@ -84,8 +84,11 @@ class Settings(BaseSettings):
     # URLs
     frontend_url: str = "http://localhost:3000"
     api_public_url: str = "http://localhost:8000"
-    cors_origins: str = "http://localhost:3000"
-
+    cors_origins: str = (
+    "http://localhost:3000,"
+    "http://127.0.0.1:3000,"
+    "http://172.22.192.1:3000"
+                           )
     # Data stores
     database_url: str = "sqlite:///./placemate.db"
     redis_url: str = "redis://localhost:6379/0"
